@@ -21,17 +21,20 @@ braiser is designed to be your intelligent cooking assistant, providing tools to
 ### Installation
 
 1. Clone the repository:
+
 ```bash
 git clone <repository-url>
 cd braiser
 ```
 
 2. Install dependencies:
+
 ```bash
 pnpm install
 ```
 
 3. Set up Convex:
+
 ```bash
 npx convex dev
 ```
@@ -81,4 +84,3 @@ braiser/
 ## License
 
 [Add your license here]
-

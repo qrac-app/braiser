@@ -1,0 +1,128 @@
+import { convex } from '@convex-dev/better-auth/plugins';
+import { betterAuth } from 'better-auth';
+import { admin } from 'better-auth/plugins';
+import { createClient } from '@convex-dev/better-auth';
+import { components, internal } from './_generated/api';
+import { query } from './_generated/server';
+import authSchema from './betterAuth/schema';
+import type { AuthFunctions, GenericCtx } from '@convex-dev/better-auth';
+import type { DataModel } from './_generated/dataModel';
+
+const siteUrl = process.env.SITE_URL!;
+
+const authFunctions: AuthFunctions = internal.auth;
+
+// The component client has methods needed for integrating Convex with Better Auth,
+// as well as helper methods for general use.
+export const authComponent = createClient<DataModel, typeof authSchema>(
+  components.betterAuth,
+  {
+    local: {
+      schema: authSchema,
+    },
+    authFunctions,
+    triggers: {
+      user: {
+        onCreate: async (ctx, user) => {
+          const existingUsers = await ctx.db.query('users').collect();
+          const isFirstUser = existingUsers.length === 0;
+          const userRole = isFirstUser ? 'admin' : user.role || 'user';
+
+          if (isFirstUser) {
+            // If the user is the first user, update the user role to admin in Better Auth
+            await ctx.runMutation(components.betterAuth.adapter.updateOne, {
+              input: {
+                model: 'user',
+                update: {
+                  role: 'admin',
+                },
+                where: [
+                  {
+                    field: '_id',
+                    operator: 'eq',
+                    value: user._id,
+                  },
+                ],
+              },
+            });
+          }
+
+          // Insert the user into the users table
+          await ctx.db.insert('users', {
+            name: user.name,
+            email: user.email,
+            avatar: user.image || undefined,
+            role: userRole,
+            createdAt: user.createdAt,
+            updatedAt: user.updatedAt,
+            authId: user._id,
+          });
+        },
+        onUpdate: async (ctx, updatedUser, _originalUser) => {
+          const user = await ctx.db
+            .query('users')
+            .withIndex('authId', (q) => q.eq('authId', updatedUser._id))
+            .unique();
+
+          // Update the user in the users table
+          if (user) {
+            await ctx.db.patch(user._id, {
+              name: updatedUser.name,
+              email: updatedUser.email,
+              avatar: updatedUser.image || undefined,
+              role: updatedUser.role || undefined,
+              updatedAt: updatedUser.updatedAt,
+            });
+          }
+        },
+        onDelete: async (ctx, deletedUser) => {
+          // Delete the user from the users table
+          const user = await ctx.db
+            .query('users')
+            .withIndex('authId', (q) => q.eq('authId', deletedUser._id))
+            .unique();
+
+          if (user) {
+            await ctx.db.delete(user._id);
+          }
+        },
+      },
+    },
+  },
+);
+
+export const { onCreate, onUpdate, onDelete } = authComponent.triggersApi();
+
+export const createAuth = (
+  ctx: GenericCtx<DataModel>,
+  { optionsOnly } = { optionsOnly: false },
+) => {
+  return betterAuth({
+    // disable logging when createAuth is called just to generate options.
+    // this is not required, but there's a lot of noise in logs without it.
+    logger: {
+      disabled: optionsOnly,
+    },
+    baseURL: siteUrl,
+    database: authComponent.adapter(ctx),
+    // Configure simple, non-verified email/password to get started
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false,
+    },
+    plugins: [
+      admin(),
+      // The Convex plugin is required for Convex compatibility
+      convex(),
+    ],
+  });
+};
+
+// Example function for getting the current user
+// Feel free to edit, omit, etc.
+export const getCurrentUser = query({
+  args: {},
+  handler: async (ctx) => {
+    return authComponent.getAuthUser(ctx);
+  },
+});

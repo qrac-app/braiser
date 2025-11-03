@@ -3,7 +3,12 @@ import { QueryClient } from '@tanstack/react-query';
 import { routerWithQueryClient } from '@tanstack/react-router-with-query';
 import { ConvexQueryClient } from '@convex-dev/react-query';
 import { ConvexProvider, ConvexReactClient } from 'convex/react';
+import * as Sentry from '@sentry/tanstackstart-react';
+import { initSentry } from './lib/sentry';
 import { routeTree } from './routeTree.gen';
+
+// Initialize Sentry before creating the router
+initSentry();
 
 export function getRouter() {
   const CONVEX_URL = (import.meta as any).env.VITE_CONVEX_URL!;
@@ -35,19 +40,24 @@ export function getRouter() {
       context: { queryClient, convexClient: convex, convexQueryClient },
       scrollRestoration: true,
       defaultPreloadStaleTime: 0, // Let React Query handle all caching
-      defaultErrorComponent: (err) => (
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold mb-2">Something went wrong</h1>
-            <p className="text-gray-600">Please try refreshing the page</p>
-            {process.env.NODE_ENV === 'development' && (
-              <pre className="mt-4 text-left text-sm bg-gray-100 p-4 rounded overflow-auto">
-                {err.error.stack}
-              </pre>
-            )}
+      defaultErrorComponent: (err) => {
+        // Report error to Sentry
+        Sentry.captureException(err.error);
+
+        return (
+          <div className="min-h-screen flex items-center justify-center p-4">
+            <div className="text-center">
+              <h1 className="text-2xl font-bold mb-2">Something went wrong</h1>
+              <p className="text-gray-600">Please try refreshing the page</p>
+              {process.env.NODE_ENV === 'development' && (
+                <pre className="mt-4 text-left text-sm bg-gray-100 p-4 rounded overflow-auto">
+                  {err.error.stack}
+                </pre>
+              )}
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
       defaultNotFoundComponent: () => <p>not found</p>,
       Wrap: ({ children }) => (
         <ConvexProvider client={convexQueryClient.convexClient}>

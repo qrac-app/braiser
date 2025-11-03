@@ -9,6 +9,7 @@ import {
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import * as React from 'react';
 import { ConvexBetterAuthProvider } from '@convex-dev/better-auth/react';
+import * as Sentry from '@sentry/tanstackstart-react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ConvexReactClient } from 'convex/react';
 import type { ConvexQueryClient } from '@convex-dev/react-query';
@@ -62,14 +63,35 @@ export const Route = createRootRouteWithContext<{
 function RootComponent() {
   const context = useRouteContext({ from: Route.id });
   return (
-    <ConvexBetterAuthProvider
-      client={context.convexClient}
-      authClient={authClient}
+    <Sentry.ErrorBoundary
+      fallback={({ error }) => {
+        const errorMessage =
+          error instanceof Error ? error.stack : String(error);
+        return (
+          <div className="min-h-screen flex items-center justify-center p-4">
+            <div className="text-center">
+              <h1 className="text-2xl font-bold mb-2">Something went wrong</h1>
+              <p className="text-gray-600">Please try refreshing the page</p>
+              {process.env.NODE_ENV === 'development' && errorMessage && (
+                <pre className="mt-4 text-left text-sm bg-gray-100 p-4 rounded overflow-auto">
+                  {errorMessage}
+                </pre>
+              )}
+            </div>
+          </div>
+        );
+      }}
+      showDialog
     >
-      <RootDocument>
-        <Outlet />
-      </RootDocument>
-    </ConvexBetterAuthProvider>
+      <ConvexBetterAuthProvider
+        client={context.convexClient}
+        authClient={authClient}
+      >
+        <RootDocument>
+          <Outlet />
+        </RootDocument>
+      </ConvexBetterAuthProvider>
+    </Sentry.ErrorBoundary>
   );
 }
 

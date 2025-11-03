@@ -1,68 +1,70 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation } from 'convex/react'
-import { useSuspenseQuery } from '@tanstack/react-query'
-import { convexQuery } from '@convex-dev/react-query'
-import { api } from '../../../../convex/_generated/api'
-import { useState, useEffect } from 'react'
-import type { Id } from '../../../../convex/_generated/dataModel'
+import { convexQuery } from '@convex-dev/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useMutation } from 'convex/react';
+import { useEffect, useState } from 'react';
+import { api } from '../../../../../convex/_generated/api';
+import type { Id } from '../../../../../convex/_generated/dataModel';
 
-export const Route = createFileRoute('/tasks/$taskId/edit')({
+export const Route = createFileRoute('/_authenticated/tasks/$taskId/edit')({
   component: EditTask,
   loader: async (opts) => {
     return {
       task: await opts.context.queryClient.prefetchQuery(
-        convexQuery(api.tasks.getTask, { id: opts.params.taskId as Id<'tasks'> }),
+        convexQuery(api.tasks.getTask, {
+          id: opts.params.taskId as Id<'tasks'>,
+        }),
       ),
-    }
+    };
   },
-})
+});
 
 function EditTask() {
-  const { taskId } = Route.useParams()
-  const navigate = useNavigate()
+  const { taskId } = Route.useParams();
+  const navigate = useNavigate();
   const { data: task } = useSuspenseQuery(
     convexQuery(api.tasks.getTask, { id: taskId as Id<'tasks'> }),
-  )
-  const updateTask = useMutation(api.tasks.updateTask)
+  );
+  const updateTask = useMutation(api.tasks.updateTask);
 
-  const [text, setText] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
+  const [text, setText] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (task) {
-      setText(task.text)
+      setText(task.text);
     }
-  }, [task])
+  }, [task]);
 
   const handleSave = async () => {
-    if (!text.trim() || !task) return
+    if (!text.trim() || !task) return;
 
-    setIsSaving(true)
+    setIsSaving(true);
     try {
-      await updateTask({ id: task._id, text: text.trim() })
-      navigate({ to: '/tasks/$taskId', params: { taskId: task._id } })
+      await updateTask({ id: task._id, text: text.trim() });
+      navigate({ to: '/tasks/$taskId', params: { taskId: task._id } });
     } catch (error) {
-      console.error('Failed to update task:', error)
+      console.error('Failed to update task:', error);
     } finally {
-      setIsSaving(false)
+      setIsSaving(false);
     }
-  }
+  };
 
   const handleCancel = () => {
     if (task) {
-      navigate({ to: '/tasks/$taskId', params: { taskId: task._id } })
+      navigate({ to: '/tasks/$taskId', params: { taskId: task._id } });
     } else {
-      navigate({ to: '/tasks' })
+      navigate({ to: '/tasks' });
     }
-  }
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      void handleSave()
+      void handleSave();
     } else if (e.key === 'Escape') {
-      handleCancel()
+      handleCancel();
     }
-  }
+  };
 
   if (!task) {
     return (
@@ -81,7 +83,7 @@ function EditTask() {
           </div>
         </div>
       </main>
-    )
+    );
   }
 
   return (
@@ -131,6 +133,5 @@ function EditTask() {
         </div>
       </div>
     </main>
-  )
+  );
 }
-

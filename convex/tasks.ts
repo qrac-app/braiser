@@ -1,5 +1,5 @@
-import { v } from 'convex/values'
-import { mutation, query } from './_generated/server'
+import { v } from 'convex/values';
+import { mutation, query } from './_generated/server';
 
 /**
  * List all tasks ordered by creation time (oldest first).
@@ -15,13 +15,10 @@ export const listTasks = query({
     }),
   ),
   handler: async (ctx) => {
-    const tasks = await ctx.db
-      .query('tasks')
-      .order('asc')
-      .collect()
-    return tasks
+    const tasks = await ctx.db.query('tasks').order('asc').collect();
+    return tasks;
   },
-})
+});
 
 /**
  * Add a new task.
@@ -35,10 +32,10 @@ export const addTask = mutation({
     const id = await ctx.db.insert('tasks', {
       text: args.text,
       completed: false,
-    })
-    return id
+    });
+    return id;
   },
-})
+});
 
 /**
  * Toggle the completion status of a task.
@@ -49,16 +46,16 @@ export const toggleTask = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id)
+    const task = await ctx.db.get(args.id);
     if (!task) {
-      throw new Error('Task not found')
+      throw new Error('Task not found');
     }
     await ctx.db.patch(args.id, {
       completed: !task.completed,
-    })
-    return null
+    });
+    return null;
   },
-})
+});
 
 /**
  * Update the text of a task.
@@ -70,16 +67,16 @@ export const updateTask = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id)
+    const task = await ctx.db.get(args.id);
     if (!task) {
-      throw new Error('Task not found')
+      throw new Error('Task not found');
     }
     await ctx.db.patch(args.id, {
       text: args.text,
-    })
-    return null
+    });
+    return null;
   },
-})
+});
 
 /**
  * Get a single task by ID.
@@ -98,9 +95,9 @@ export const getTask = query({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    return await ctx.db.get(args.id)
+    return await ctx.db.get(args.id);
   },
-})
+});
 
 /**
  * Delete a task.
@@ -111,8 +108,7 @@ export const deleteTask = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.delete(args.id)
-    return null
+    await ctx.db.delete(args.id);
+    return null;
   },
-})
-
+});

@@ -1,54 +1,54 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMutation } from 'convex/react'
-import { useSuspenseQuery } from '@tanstack/react-query'
-import { convexQuery } from '@convex-dev/react-query'
-import { api } from '../../../convex/_generated/api'
-import { useState } from 'react'
-import type { Id } from '../../../convex/_generated/dataModel'
+import { convexQuery } from '@convex-dev/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { Link, createFileRoute } from '@tanstack/react-router';
+import { useMutation } from 'convex/react';
+import { useState } from 'react';
+import { api } from '../../../../convex/_generated/api';
+import type { Id } from '../../../../convex/_generated/dataModel';
 
-export const Route = createFileRoute('/tasks/')({
+export const Route = createFileRoute('/_authenticated/tasks/')({
   component: Tasks,
   loader: async (opts) => {
     return {
       tasks: await opts.context.queryClient.prefetchQuery(
         convexQuery(api.tasks.listTasks, {}),
       ),
-    }
+    };
   },
-})
+});
 
 function Tasks() {
   const { data: tasks } = useSuspenseQuery(
     convexQuery(api.tasks.listTasks, {}),
-  )
-  const addTask = useMutation(api.tasks.addTask)
-  const toggleTask = useMutation(api.tasks.toggleTask)
-  const deleteTask = useMutation(api.tasks.deleteTask)
+  );
+  const addTask = useMutation(api.tasks.addTask);
+  const toggleTask = useMutation(api.tasks.toggleTask);
+  const deleteTask = useMutation(api.tasks.deleteTask);
 
-  const [inputValue, setInputValue] = useState('')
+  const [inputValue, setInputValue] = useState('');
 
   const handleAddTask = async () => {
     if (inputValue.trim()) {
-      await addTask({ text: inputValue.trim() })
-      setInputValue('')
+      await addTask({ text: inputValue.trim() });
+      setInputValue('');
     }
-  }
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      void handleAddTask()
+      void handleAddTask();
     }
-  }
+  };
 
-  const completedCount = tasks.filter((task) => task.completed).length
-  const totalCount = tasks.length
+  const completedCount = tasks.filter((task) => task.completed).length;
+  const totalCount = tasks.length;
 
   return (
     <main className="min-h-screen p-8">
       <div className="max-w-2xl mx-auto">
         <div className="mb-6">
           <Link
-            to="/"
+            to="/dashboard"
             className="text-blue-600 dark:text-blue-400 hover:underline"
           >
             ← Back to Home
@@ -99,7 +99,7 @@ function Tasks() {
         )}
       </div>
     </main>
-  )
+  );
 }
 
 function TaskItem({
@@ -108,12 +108,12 @@ function TaskItem({
   onDelete,
 }: {
   task: {
-    _id: Id<'tasks'>
-    text: string
-    completed: boolean
-  }
-  onToggle: () => void
-  onDelete: () => void
+    _id: Id<'tasks'>;
+    text: string;
+    completed: boolean;
+  };
+  onToggle: () => void;
+  onDelete: () => void;
 }) {
   return (
     <div
@@ -154,6 +154,5 @@ function TaskItem({
         Delete
       </button>
     </div>
-  )
+  );
 }
-

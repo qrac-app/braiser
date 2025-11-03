@@ -1,38 +1,40 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useMutation } from 'convex/react'
-import { useSuspenseQuery } from '@tanstack/react-query'
-import { convexQuery } from '@convex-dev/react-query'
-import { api } from '../../../../convex/_generated/api'
-import type { Id } from '../../../../convex/_generated/dataModel'
+import { convexQuery } from '@convex-dev/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useMutation } from 'convex/react';
+import { api } from '../../../../../convex/_generated/api';
+import type { Id } from '../../../../../convex/_generated/dataModel';
 
-export const Route = createFileRoute('/tasks/$taskId/')({
+export const Route = createFileRoute('/_authenticated/tasks/$taskId/')({
   component: TaskView,
   loader: async (opts) => {
     return {
       task: await opts.context.queryClient.prefetchQuery(
-        convexQuery(api.tasks.getTask, { id: opts.params.taskId as Id<'tasks'> }),
+        convexQuery(api.tasks.getTask, {
+          id: opts.params.taskId as Id<'tasks'>,
+        }),
       ),
-    }
+    };
   },
-})
+});
 
 function TaskView() {
-  const { taskId } = Route.useParams()
-  const navigate = useNavigate()
+  const { taskId } = Route.useParams();
+  const navigate = useNavigate();
   const { data: task } = useSuspenseQuery(
     convexQuery(api.tasks.getTask, { id: taskId as Id<'tasks'> }),
-  )
-  const toggleTask = useMutation(api.tasks.toggleTask)
-  const deleteTask = useMutation(api.tasks.deleteTask)
+  );
+  const toggleTask = useMutation(api.tasks.toggleTask);
+  const deleteTask = useMutation(api.tasks.deleteTask);
 
   const handleToggle = async () => {
-    await toggleTask({ id: taskId as Id<'tasks'> })
-  }
+    await toggleTask({ id: taskId as Id<'tasks'> });
+  };
 
   const handleDelete = async () => {
-    await deleteTask({ id: taskId as Id<'tasks'> })
-    navigate({ to: '/tasks' })
-  }
+    await deleteTask({ id: taskId as Id<'tasks'> });
+    navigate({ to: '/tasks' });
+  };
 
   if (!task) {
     return (
@@ -53,7 +55,7 @@ function TaskView() {
           </div>
         </div>
       </main>
-    )
+    );
   }
 
   return (
@@ -126,6 +128,5 @@ function TaskView() {
         </div>
       </div>
     </main>
-  )
+  );
 }
-

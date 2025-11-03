@@ -3,10 +3,10 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { useMutation } from 'convex/react';
 import { useState } from 'react';
-import { api } from '../../../convex/_generated/api';
-import type { Id } from '../../../convex/_generated/dataModel';
+import { api } from '../../../../convex/_generated/api';
+import type { Id } from '../../../../convex/_generated/dataModel';
 
-export const Route = createFileRoute('/tasks/')({
+export const Route = createFileRoute('/_authenticated/tasks/')({
   component: Tasks,
   loader: async (opts) => {
     return {
@@ -48,7 +48,7 @@ function Tasks() {
       <div className="max-w-2xl mx-auto">
         <div className="mb-6">
           <Link
-            to="/"
+            to="/dashboard"
             className="text-blue-600 dark:text-blue-400 hover:underline"
           >
             ← Back to Home

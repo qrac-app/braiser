@@ -2,10 +2,10 @@ import { convexQuery } from '@convex-dev/react-query';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useMutation } from 'convex/react';
-import { api } from '../../../../convex/_generated/api';
-import type { Id } from '../../../../convex/_generated/dataModel';
+import { api } from '../../../../../convex/_generated/api';
+import type { Id } from '../../../../../convex/_generated/dataModel';
 
-export const Route = createFileRoute('/tasks/$taskId/')({
+export const Route = createFileRoute('/_authenticated/tasks/$taskId/')({
   component: TaskView,
   loader: async (opts) => {
     return {

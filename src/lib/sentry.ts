@@ -13,18 +13,22 @@ export function initSentry() {
     return;
   }
 
-  Sentry.init({
-    dsn,
-    environment: import.meta.env.MODE || 'development',
-    // Set tracesSampleRate to 1.0 to capture 100% of the transactions for performance monitoring.
-    // We recommend adjusting this value in production
-    tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
-    // Set profilesSampleRate to 1.0 to profile 100% of sampled transactions.
-    // We recommend adjusting this value in production
-    profilesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
-    // Capture Replay for 10% of all sessions,
-    // plus 100% of sessions with an error
-    replaysSessionSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
-    replaysOnErrorSampleRate: 1.0,
-  });
+  try {
+    Sentry.init({
+      dsn,
+      environment: import.meta.env.MODE || 'development',
+      // Set tracesSampleRate to 1.0 to capture 100% of the transactions for performance monitoring.
+      // We recommend adjusting this value in production
+      tracesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+      // Set profilesSampleRate to 1.0 to profile 100% of sampled transactions.
+      // We recommend adjusting this value in production
+      profilesSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+      // Capture Replay for 10% of all sessions,
+      // plus 100% of sessions with an error
+      replaysSessionSampleRate: import.meta.env.PROD ? 0.1 : 1.0,
+      replaysOnErrorSampleRate: 1.0,
+    });
+  } catch (error) {
+    console.error('Error initializing Sentry:', error);
+  }
 }

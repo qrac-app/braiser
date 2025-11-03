@@ -35,7 +35,19 @@ export function getRouter() {
       context: { queryClient, convexClient: convex, convexQueryClient },
       scrollRestoration: true,
       defaultPreloadStaleTime: 0, // Let React Query handle all caching
-      defaultErrorComponent: (err) => <p>{err.error.stack}</p>,
+      defaultErrorComponent: (err) => (
+        <div className="min-h-screen flex items-center justify-center p-4">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold mb-2">Something went wrong</h1>
+            <p className="text-gray-600">Please try refreshing the page</p>
+            {process.env.NODE_ENV === 'development' && (
+              <pre className="mt-4 text-left text-sm bg-gray-100 p-4 rounded overflow-auto">
+                {err.error.stack}
+              </pre>
+            )}
+          </div>
+        </div>
+      ),
       defaultNotFoundComponent: () => <p>not found</p>,
       Wrap: ({ children }) => (
         <ConvexProvider client={convexQueryClient.convexClient}>

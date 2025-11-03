@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/tanstackstart-react';
 /**
  * Initialize Sentry for the application
  * This should be called once when the app starts
- * 
+ *
  * Controlled by environment variables:
  * - VITE_SENTRY_ENABLED: Set to 'true' to enable Sentry (defaults to checking for DSN)
  * - VITE_SENTRY_DSN: Your Sentry DSN (required for Sentry to work)
@@ -20,7 +20,9 @@ export function initSentry() {
   // Only initialize if DSN is provided
   if (!dsn) {
     if (enabled === 'true') {
-      console.warn('Sentry is enabled but DSN not found. Error tracking will not be active.');
+      console.warn(
+        'Sentry is enabled but DSN not found. Error tracking will not be active.',
+      );
     }
     return;
   }

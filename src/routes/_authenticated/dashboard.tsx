@@ -11,8 +11,13 @@ function Dashboard() {
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
-    await authClient.signOut();
-    navigate({ to: '/' });
+    try {
+      await authClient.signOut();
+      navigate({ to: '/' });
+    } catch (error) {
+      console.error('Sign out failed:', error);
+      // Consider showing a toast notification to the user
+    }
   };
 
   return (

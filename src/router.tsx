@@ -41,8 +41,13 @@ export function getRouter() {
       scrollRestoration: true,
       defaultPreloadStaleTime: 0, // Let React Query handle all caching
       defaultErrorComponent: (err) => {
-        // Report error to Sentry
-        Sentry.captureException(err.error);
+        // Report error to Sentry (only if initialized)
+        if (
+          import.meta.env.VITE_SENTRY_DSN &&
+          import.meta.env.VITE_SENTRY_ENABLED !== 'false'
+        ) {
+          Sentry.captureException(err.error);
+        }
 
         return (
           <div className="min-h-screen flex items-center justify-center p-4">

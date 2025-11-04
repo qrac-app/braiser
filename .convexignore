@@ -1,0 +1,21 @@
+# Ignore CSS files that cause Node.js module errors
+*.css
+**/*.css
+**/*.scss
+**/*.sass
+
+# Ignore problematic dependencies
+node_modules/katex/**
+node_modules/**/katex/**
+**/katex/dist/*.css
+
+# Ignore frontend source files
+src/**
+public/**
+
+# Ignore other assets
+*.woff
+*.woff2
+*.ttf
+*.eot
+

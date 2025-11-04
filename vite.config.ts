@@ -9,6 +9,11 @@ const config = defineConfig({
   server: {
     port: 3000,
   },
+  ssr: {
+    // Process these packages during SSR to handle CSS imports properly
+    // This prevents ERR_UNKNOWN_FILE_EXTENSION errors when rehype-katex imports CSS
+    noExternal: ['streamdown', 'rehype-katex', 'remark-math', 'katex'],
+  },
   plugins: [
     tailwindcss(),
     tsConfigPaths({

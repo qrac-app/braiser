@@ -34,12 +34,18 @@ function Dashboard() {
             Your AI-powered recipe companion
           </p>
 
-          <div className="text-center">
+          <div className="text-center space-x-4">
             <Link
               to="/tasks"
               className="inline-block px-6 py-3 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             >
               View Tasks
+            </Link>
+            <Link
+              to="/chats"
+              className="inline-block px-6 py-3 bg-green-600 hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600 text-white font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
+            >
+              Start Chat
             </Link>
           </div>
         </div>

@@ -26,5 +26,11 @@
     }
   },
   "include": ["./**/*"],
-  "exclude": ["./_generated"]
+  "exclude": [
+    "./_generated",
+    "../src",
+    "../node_modules",
+    "**/*.css",
+    "**/node_modules/**"
+  ]
 }

@@ -5,5 +5,9 @@ import convexPlugin from '@convex-dev/eslint-plugin';
 export default defineConfig([
   ...tanstackConfig,
   ...convexPlugin.configs.recommended,
-  globalIgnores(['**/_generated']),
+  globalIgnores([
+    '**/_generated',
+    '**/components/ai-elements/**',
+    '**/components/ui/**',
+  ]),
 ]);

@@ -65,6 +65,55 @@ async function checkEditPermission(
 }
 
 /**
+ * Check if user has permission to view a recipe
+ */
+async function checkViewPermission(
+  ctx: any,
+  recipeId: Id<'recipes'>,
+  userId: Id<'users'>,
+): Promise<void> {
+  const recipe = await ctx.db.get(recipeId);
+  if (!recipe) {
+    throw new Error('Recipe not found');
+  }
+
+  // Public recipes are viewable by anyone
+  if (recipe.visibility === 'public') {
+    return;
+  }
+
+  // Creator always has permission
+  if (recipe.createdBy === userId) {
+    return;
+  }
+
+  // Check collaborators
+  if (recipe.collaborators.includes(userId)) {
+    return;
+  }
+
+  // Check recipeCollaborators table
+  const collaborator = await ctx.db
+    .query('recipeCollaborators')
+    .withIndex('by_recipe_user', (q: any) =>
+      q.eq('recipeId', recipeId).eq('userId', userId),
+    )
+    .unique();
+
+  if (collaborator) {
+    return;
+  }
+
+  // Shared recipes: check if user is in collaborators array
+  if (recipe.visibility === 'shared') {
+    throw new Error('Not allowed to view recipe');
+  }
+
+  // Private recipes: only creator and explicit collaborators
+  throw new Error('Not allowed to view recipe');
+}
+
+/**
  * Get the next version number for a recipe
  */
 async function getNextVersionNumber(
@@ -667,10 +716,28 @@ export const createProposalForAgent = internalMutation({
       throw new Error('User not found');
     }
 
-    // Validate recipe exists
+    // Validate recipe exists and caller can view it
     const recipe = await ctx.db.get(args.recipeId);
     if (!recipe) {
       throw new Error('Recipe not found');
+    }
+
+    if (
+      recipe.visibility !== 'public' &&
+      recipe.createdBy !== user._id &&
+      !recipe.collaborators.includes(user._id)
+    ) {
+      const collaborator = await ctx.db
+        .query('recipeCollaborators')
+        .withIndex('by_recipe_user', (q: any) =>
+          q.eq('recipeId', args.recipeId).eq('userId', user._id),
+        )
+        .unique();
+      if (!collaborator) {
+        throw new Error(
+          'You do not have permission to create proposals for this recipe',
+        );
+      }
     }
 
     // Validate operations
@@ -740,6 +807,8 @@ export const createProposal = mutation({
     if (!recipe) {
       throw new Error('Recipe not found');
     }
+
+    await checkViewPermission(ctx, args.recipeId, userId);
 
     // Validate operations
     if (args.operations.length === 0) {

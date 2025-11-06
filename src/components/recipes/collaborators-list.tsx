@@ -184,59 +184,69 @@ export function CollaboratorsList({ recipeId }: CollaboratorsListProps) {
           </p>
         ) : (
           <div className="space-y-3">
-            {collaborators.map((collab) => (
-              <div
-                key={collab.userId}
-                className="flex items-center justify-between"
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar>
-                    <AvatarImage src={collab.user.avatar || undefined} />
-                    <AvatarFallback>
-                      {collab.user.name.slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="font-medium text-sm">{collab.user.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {collab.user.email}
-                    </p>
+            {collaborators.map((collab) => {
+              // Derive display name: prefer name, fall back to email
+              const displayName = collab.user.name || collab.user.email;
+
+              // Compute initials: from name if present, otherwise from email local-part
+              const initials = collab.user.name
+                ? collab.user.name.slice(0, 2)
+                : collab.user.email.split('@')[0].slice(0, 2);
+
+              return (
+                <div
+                  key={collab.userId}
+                  className="flex items-center justify-between"
+                >
+                  <div className="flex items-center gap-3">
+                    <Avatar>
+                      <AvatarImage src={collab.user.avatar || undefined} />
+                      <AvatarFallback>{initials.toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <p className="font-medium text-sm">{displayName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {collab.user.email}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {collab.role === 'owner' ? (
+                      <Badge>{collab.role}</Badge>
+                    ) : (
+                      <>
+                        <Select
+                          value={collab.role}
+                          onValueChange={(
+                            value: 'owner' | 'editor' | 'viewer',
+                          ) => handleUpdateRole(collab.userId, value)}
+                          disabled={isProcessing}
+                        >
+                          <SelectTrigger className="w-24">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="owner">Owner</SelectItem>
+                            <SelectItem value="editor">Editor</SelectItem>
+                            <SelectItem value="viewer">Viewer</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            handleRemoveCollaborator(collab.userId)
+                          }
+                          disabled={isProcessing}
+                        >
+                          <XIcon className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {collab.role === 'owner' ? (
-                    <Badge>{collab.role}</Badge>
-                  ) : (
-                    <>
-                      <Select
-                        value={collab.role}
-                        onValueChange={(value: 'owner' | 'editor' | 'viewer') =>
-                          handleUpdateRole(collab.userId, value)
-                        }
-                        disabled={isProcessing}
-                      >
-                        <SelectTrigger className="w-24">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="owner">Owner</SelectItem>
-                          <SelectItem value="editor">Editor</SelectItem>
-                          <SelectItem value="viewer">Viewer</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleRemoveCollaborator(collab.userId)}
-                        disabled={isProcessing}
-                      >
-                        <XIcon className="h-4 w-4" />
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </CardContent>

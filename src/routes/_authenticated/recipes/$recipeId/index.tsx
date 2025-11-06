@@ -8,6 +8,7 @@ import { CollaboratorsList } from '~/components/recipes/collaborators-list';
 import { ProposalsSummary } from '~/components/recipes/proposals-summary';
 import { RecipeChat } from '~/components/recipes/recipe-chat';
 import { RecipeDiffView } from '~/components/recipes/recipe-diff-view';
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
@@ -22,6 +23,7 @@ function RecipeDetail() {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const recipe = useQuery(api.recipes.getRecipe, {
@@ -44,10 +46,21 @@ function RecipeDetail() {
     }
   }, [isEditingTitle]);
 
+  // Auto-dismiss error after 5 seconds
+  useEffect(() => {
+    if (titleError) {
+      const timer = setTimeout(() => {
+        setTitleError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [titleError]);
+
   const handleTitleClick = () => {
     if (recipe) {
       setTitleValue(recipe.title);
       setIsEditingTitle(true);
+      setTitleError(null); // Clear any previous error when starting to edit
     }
   };
 
@@ -58,6 +71,7 @@ function RecipeDetail() {
     }
 
     setIsSaving(true);
+    setTitleError(null); // Clear any previous error
     try {
       await updateRecipeMetadata({
         recipeId: recipeId as Id<'recipes'>,
@@ -69,6 +83,12 @@ function RecipeDetail() {
       // Reset to original title on error
       setTitleValue(recipe.title);
       setIsEditingTitle(false);
+      // Set user-facing error message
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error occurred';
+      setTitleError(
+        `Failed to update recipe title. ${errorMessage !== 'Unknown error occurred' ? errorMessage : 'Please try again.'}`,
+      );
     } finally {
       setIsSaving(false);
     }
@@ -161,6 +181,12 @@ function RecipeDetail() {
                   >
                     {recipe.title}
                   </h1>
+                )}
+                {titleError && (
+                  <Alert variant="destructive" className="mb-4">
+                    <AlertTitle>Error</AlertTitle>
+                    <AlertDescription>{titleError}</AlertDescription>
+                  </Alert>
                 )}
                 {recipe.description && (
                   <p className="text-muted-foreground text-lg mb-4">

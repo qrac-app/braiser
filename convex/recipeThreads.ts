@@ -88,6 +88,12 @@ export const createRecipeThread = mutation({
       .unique();
 
     if (existing) {
+      // Verify that the existing thread belongs to the requested recipe
+      if (existing.recipeId !== args.recipeId) {
+        throw new Error(
+          `Thread ${args.threadId} is already linked to a different recipe`,
+        );
+      }
       // Update lastMessageAt
       await ctx.db.patch(existing._id, {
         lastMessageAt: Date.now(),

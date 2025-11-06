@@ -4,6 +4,7 @@ import { ArrowLeftIcon, RotateCcwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
@@ -26,19 +27,23 @@ function VersionHistory() {
   const versions = useQuery(api.recipes.getVersionHistory, {
     recipeId: recipeId as Id<'recipes'>,
   });
-  const diff =
+  const diff = useQuery(
+    api.versionHelpers.getVersionDiff,
     selectedFrom && selectedTo
-      ? useQuery(api.versionHelpers.getVersionDiff, {
+      ? {
           fromVersionId: selectedFrom as Id<'recipeVersions'>,
           toVersionId: selectedTo as Id<'recipeVersions'>,
-        })
-      : null;
+        }
+      : 'skip',
+  );
   const rollbackVersion = useMutation(api.proposals.rollbackVersion);
 
   const [isRollingBack, setIsRollingBack] = useState<string | null>(null);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
 
   const handleRollback = async (targetVersionId: string) => {
     if (isRollingBack) return;
+    setRollbackError(null);
     setIsRollingBack(targetVersionId);
     try {
       await rollbackVersion({
@@ -48,6 +53,11 @@ function VersionHistory() {
       navigate({ to: '/recipes/$recipeId', params: { recipeId } });
     } catch (error) {
       console.error('Failed to rollback:', error);
+      const errorMessage =
+        error instanceof Error
+          ? `Failed to rollback version: ${error.message}. Please try again.`
+          : 'Failed to rollback version. Please try again.';
+      setRollbackError(errorMessage);
       setIsRollingBack(null);
     }
   };
@@ -103,6 +113,14 @@ function VersionHistory() {
               View and compare versions of {recipe.title}
             </p>
           </div>
+
+          {/* Error Alert */}
+          {rollbackError && (
+            <Alert variant="destructive" className="mb-6">
+              <AlertTitle>Rollback Failed</AlertTitle>
+              <AlertDescription>{rollbackError}</AlertDescription>
+            </Alert>
+          )}
 
           {/* Version List */}
           <div className="space-y-4 mb-8">

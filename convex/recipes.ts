@@ -459,11 +459,11 @@ export const listRecipes = query({
       .collect();
 
     // Get recipes where user is a collaborator
-    // Note: Array index queries need to match the array element
-    const collaborated = await ctx.db
-      .query('recipes')
-      .filter((q: any) => q.eq(q.field('collaborators'), userId))
-      .collect();
+    // Collect all recipes and filter in TypeScript since collaborators is an array
+    const allRecipes = await ctx.db.query('recipes').collect();
+    const collaborated = allRecipes.filter((recipe) =>
+      recipe.collaborators.includes(userId),
+    );
 
     // Get recipes from recipeCollaborators table
     const collaboratorRecords = await ctx.db

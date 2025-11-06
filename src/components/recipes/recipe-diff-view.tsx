@@ -336,7 +336,7 @@ export function RecipeDiffView({ recipeId }: RecipeDiffViewProps) {
                 const isAdded = diff?.type === 'add';
                 const isModified = diff?.type === 'modify';
 
-                if (!currentValue && !proposedValue) {
+                if (currentValue == null && proposedValue == null) {
                   return null;
                 }
 
@@ -364,21 +364,21 @@ export function RecipeDiffView({ recipeId }: RecipeDiffViewProps) {
                     <span className="text-sm text-muted-foreground">
                       {label}:
                     </span>{' '}
-                    {isDeleted && currentValue && (
+                    {isDeleted && currentValue != null && (
                       <span className="text-muted-foreground line-through">
                         {field === 'prepTime' || field === 'cookTime'
                           ? `${currentValue} min`
                           : currentValue}
                       </span>
                     )}
-                    {isModified && currentValue && (
+                    {isModified && currentValue != null && (
                       <span className="text-muted-foreground line-through text-sm">
                         {field === 'prepTime' || field === 'cookTime'
                           ? `${currentValue} min`
                           : currentValue}
                       </span>
                     )}
-                    {!isDeleted && displayValue && (
+                    {!isDeleted && displayValue != null && (
                       <span
                         className={cn(
                           'font-medium',

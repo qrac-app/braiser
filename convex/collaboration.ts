@@ -83,6 +83,15 @@ export const addCollaborator = mutation({
       await ctx.db.patch(existing._id, {
         role: args.role,
       });
+
+      // Ensure recipe.collaborators array is in sync
+      const recipe = await ctx.db.get(args.recipeId);
+      if (recipe && !recipe.collaborators.includes(args.userId)) {
+        await ctx.db.patch(args.recipeId, {
+          collaborators: [...recipe.collaborators, args.userId],
+        });
+      }
+
       return existing._id;
     }
 
@@ -247,24 +256,26 @@ export const listCollaborators = query({
       (c) => c.userId === recipe.createdBy,
     );
 
-    const result = await Promise.all(
-      collaborators.map(async (c) => {
-        const user = await ctx.db.get(c.userId);
-        if (!user) {
-          throw new Error(`User ${c.userId} not found`);
-        }
-        return {
-          userId: c.userId,
-          role: c.role,
-          addedAt: c.addedAt,
-          user: {
-            name: user.name,
-            email: user.email,
-            avatar: user.avatar,
-          },
-        };
-      }),
-    );
+    const result = (
+      await Promise.all(
+        collaborators.map(async (c) => {
+          const user = await ctx.db.get(c.userId);
+          if (!user) {
+            return null;
+          }
+          return {
+            userId: c.userId,
+            role: c.role,
+            addedAt: c.addedAt,
+            user: {
+              name: user.name,
+              email: user.email,
+              avatar: user.avatar,
+            },
+          };
+        }),
+      )
+    ).filter((item): item is NonNullable<typeof item> => item !== null);
 
     // Add creator if not in list
     if (!creatorInList) {

@@ -17,7 +17,9 @@ import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedChatsIndexRouteImport } from './routes/_authenticated/chats/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AuthenticatedTasksTaskIdIndexRouteImport } from './routes/_authenticated/tasks/$taskId/index'
+import { Route as AuthenticatedRecipesRecipeIdIndexRouteImport } from './routes/_authenticated/recipes/$recipeId/index'
 import { Route as AuthenticatedTasksTaskIdEditRouteImport } from './routes/_authenticated/tasks/$taskId/edit'
+import { Route as AuthenticatedRecipesRecipeIdHistoryRouteImport } from './routes/_authenticated/recipes/$recipeId/history'
 
 const UnauthenticatedRouteRoute = UnauthenticatedRouteRouteImport.update({
   id: '/_unauthenticated',
@@ -58,10 +60,22 @@ const AuthenticatedTasksTaskIdIndexRoute =
     path: '/tasks/$taskId/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedRecipesRecipeIdIndexRoute =
+  AuthenticatedRecipesRecipeIdIndexRouteImport.update({
+    id: '/recipes/$recipeId/',
+    path: '/recipes/$recipeId/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTasksTaskIdEditRoute =
   AuthenticatedTasksTaskIdEditRouteImport.update({
     id: '/tasks/$taskId/edit',
     path: '/tasks/$taskId/edit',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedRecipesRecipeIdHistoryRoute =
+  AuthenticatedRecipesRecipeIdHistoryRouteImport.update({
+    id: '/recipes/$recipeId/history',
+    path: '/recipes/$recipeId/history',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 
@@ -71,7 +85,9 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
   '/tasks': typeof AuthenticatedTasksIndexRoute
+  '/recipes/$recipeId/history': typeof AuthenticatedRecipesRecipeIdHistoryRoute
   '/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
+  '/recipes/$recipeId': typeof AuthenticatedRecipesRecipeIdIndexRoute
   '/tasks/$taskId': typeof AuthenticatedTasksTaskIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -80,7 +96,9 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
   '/tasks': typeof AuthenticatedTasksIndexRoute
+  '/recipes/$recipeId/history': typeof AuthenticatedRecipesRecipeIdHistoryRoute
   '/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
+  '/recipes/$recipeId': typeof AuthenticatedRecipesRecipeIdIndexRoute
   '/tasks/$taskId': typeof AuthenticatedTasksTaskIdIndexRoute
 }
 export interface FileRoutesById {
@@ -92,7 +110,9 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_authenticated/chats/': typeof AuthenticatedChatsIndexRoute
   '/_authenticated/tasks/': typeof AuthenticatedTasksIndexRoute
+  '/_authenticated/recipes/$recipeId/history': typeof AuthenticatedRecipesRecipeIdHistoryRoute
   '/_authenticated/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
+  '/_authenticated/recipes/$recipeId/': typeof AuthenticatedRecipesRecipeIdIndexRoute
   '/_authenticated/tasks/$taskId/': typeof AuthenticatedTasksTaskIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -103,7 +123,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/chats'
     | '/tasks'
+    | '/recipes/$recipeId/history'
     | '/tasks/$taskId/edit'
+    | '/recipes/$recipeId'
     | '/tasks/$taskId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -112,7 +134,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/chats'
     | '/tasks'
+    | '/recipes/$recipeId/history'
     | '/tasks/$taskId/edit'
+    | '/recipes/$recipeId'
     | '/tasks/$taskId'
   id:
     | '__root__'
@@ -123,7 +147,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/_authenticated/chats/'
     | '/_authenticated/tasks/'
+    | '/_authenticated/recipes/$recipeId/history'
     | '/_authenticated/tasks/$taskId/edit'
+    | '/_authenticated/recipes/$recipeId/'
     | '/_authenticated/tasks/$taskId/'
   fileRoutesById: FileRoutesById
 }
@@ -191,11 +217,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTasksTaskIdIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/recipes/$recipeId/': {
+      id: '/_authenticated/recipes/$recipeId/'
+      path: '/recipes/$recipeId'
+      fullPath: '/recipes/$recipeId'
+      preLoaderRoute: typeof AuthenticatedRecipesRecipeIdIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tasks/$taskId/edit': {
       id: '/_authenticated/tasks/$taskId/edit'
       path: '/tasks/$taskId/edit'
       fullPath: '/tasks/$taskId/edit'
       preLoaderRoute: typeof AuthenticatedTasksTaskIdEditRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/recipes/$recipeId/history': {
+      id: '/_authenticated/recipes/$recipeId/history'
+      path: '/recipes/$recipeId/history'
+      fullPath: '/recipes/$recipeId/history'
+      preLoaderRoute: typeof AuthenticatedRecipesRecipeIdHistoryRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
   }
@@ -205,7 +245,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedChatsIndexRoute: typeof AuthenticatedChatsIndexRoute
   AuthenticatedTasksIndexRoute: typeof AuthenticatedTasksIndexRoute
+  AuthenticatedRecipesRecipeIdHistoryRoute: typeof AuthenticatedRecipesRecipeIdHistoryRoute
   AuthenticatedTasksTaskIdEditRoute: typeof AuthenticatedTasksTaskIdEditRoute
+  AuthenticatedRecipesRecipeIdIndexRoute: typeof AuthenticatedRecipesRecipeIdIndexRoute
   AuthenticatedTasksTaskIdIndexRoute: typeof AuthenticatedTasksTaskIdIndexRoute
 }
 
@@ -213,7 +255,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedChatsIndexRoute: AuthenticatedChatsIndexRoute,
   AuthenticatedTasksIndexRoute: AuthenticatedTasksIndexRoute,
+  AuthenticatedRecipesRecipeIdHistoryRoute:
+    AuthenticatedRecipesRecipeIdHistoryRoute,
   AuthenticatedTasksTaskIdEditRoute: AuthenticatedTasksTaskIdEditRoute,
+  AuthenticatedRecipesRecipeIdIndexRoute:
+    AuthenticatedRecipesRecipeIdIndexRoute,
   AuthenticatedTasksTaskIdIndexRoute: AuthenticatedTasksTaskIdIndexRoute,
 }
 

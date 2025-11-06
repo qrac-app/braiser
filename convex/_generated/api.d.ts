@@ -14,8 +14,14 @@ import type * as betterAuth__generated_server from "../betterAuth/_generated/ser
 import type * as betterAuth_adapter from "../betterAuth/adapter.js";
 import type * as betterAuth_auth from "../betterAuth/auth.js";
 import type * as chat from "../chat.js";
+import type * as collaboration from "../collaboration.js";
 import type * as http from "../http.js";
+import type * as proposals from "../proposals.js";
+import type * as recipeAgent from "../recipeAgent.js";
+import type * as recipeThreads from "../recipeThreads.js";
+import type * as recipes from "../recipes.js";
 import type * as tasks from "../tasks.js";
+import type * as versionHelpers from "../versionHelpers.js";
 
 import type {
   ApiFromModules,
@@ -38,8 +44,14 @@ declare const fullApi: ApiFromModules<{
   "betterAuth/adapter": typeof betterAuth_adapter;
   "betterAuth/auth": typeof betterAuth_auth;
   chat: typeof chat;
+  collaboration: typeof collaboration;
   http: typeof http;
+  proposals: typeof proposals;
+  recipeAgent: typeof recipeAgent;
+  recipeThreads: typeof recipeThreads;
+  recipes: typeof recipes;
   tasks: typeof tasks;
+  versionHelpers: typeof versionHelpers;
 }>;
 declare const fullApiWithMounts: typeof fullApi;
 

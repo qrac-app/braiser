@@ -46,14 +46,6 @@ function Tasks() {
   return (
     <main className="min-h-screen p-8">
       <div className="max-w-2xl mx-auto">
-        <div className="mb-6">
-          <Link
-            to="/dashboard"
-            className="text-blue-600 dark:text-blue-400 hover:underline"
-          >
-            ← Back to Home
-          </Link>
-        </div>
         <h1 className="text-5xl font-bold text-center mb-2">Tasks</h1>
         <p className="text-center text-gray-600 dark:text-gray-400 mb-8">
           {totalCount === 0

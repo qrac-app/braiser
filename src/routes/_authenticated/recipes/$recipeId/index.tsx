@@ -153,14 +153,6 @@ function RecipeDetail() {
         <div className="max-w-6xl mx-auto">
           {/* Header */}
           <div className="mb-6">
-            <Button
-              variant="ghost"
-              onClick={() => navigate({ to: '/dashboard' })}
-              className="mb-4"
-            >
-              <ArrowLeftIcon className="mr-2 h-4 w-4" />
-              Back to Recipes
-            </Button>
             <div className="flex justify-between items-start">
               <div className="flex-1">
                 {isEditingTitle ? (

@@ -22,4 +22,146 @@ export default defineSchema({
     .index('email_name', ['email', 'name'])
     .index('name', ['name'])
     .index('authId', ['authId']),
+  recipes: defineTable({
+    title: v.string(),
+    description: v.optional(v.string()),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    currentVersionId: v.optional(v.id('recipeVersions')),
+    visibility: v.union(
+      v.literal('private'),
+      v.literal('shared'),
+      v.literal('public'),
+    ),
+    collaborators: v.array(v.id('users')),
+    metadata: v.optional(
+      v.object({
+        tags: v.optional(v.array(v.string())),
+        cuisine: v.optional(v.string()),
+        difficulty: v.optional(v.string()),
+      }),
+    ),
+  })
+    .index('by_creator', ['createdBy'])
+    .index('by_updated', ['updatedAt'])
+    .index('by_collaborator', ['collaborators']),
+  recipeVersions: defineTable({
+    recipeId: v.id('recipes'),
+    versionNumber: v.number(),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    parentVersionId: v.optional(v.id('recipeVersions')),
+    changeType: v.union(
+      v.literal('initial'),
+      v.literal('edit'),
+      v.literal('merge'),
+      v.literal('rollback'),
+    ),
+    changeDescription: v.optional(v.string()),
+    proposalId: v.optional(v.id('proposals')),
+    ingredients: v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        amount: v.optional(v.string()),
+        unit: v.optional(v.string()),
+        order: v.number(),
+      }),
+    ),
+    steps: v.array(
+      v.object({
+        id: v.string(),
+        content: v.string(),
+        order: v.number(),
+      }),
+    ),
+    notes: v.optional(v.string()),
+    metadata: v.optional(
+      v.object({
+        servings: v.optional(v.number()),
+        prepTime: v.optional(v.number()),
+        cookTime: v.optional(v.number()),
+      }),
+    ),
+  })
+    .index('by_recipe', ['recipeId', 'versionNumber'])
+    .index('by_parent', ['parentVersionId'])
+    .index('by_proposal', ['proposalId']),
+  proposals: defineTable({
+    recipeId: v.id('recipes'),
+    threadId: v.string(), // Convex Agent thread ID
+    agentMessageId: v.optional(v.string()), // Convex Agent message ID
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    status: v.union(
+      v.literal('pending'),
+      v.literal('applied'),
+      v.literal('rejected'),
+      v.literal('merged'),
+      v.literal('conflicted'),
+      v.literal('expired'),
+      v.literal('superseded'),
+    ),
+    appliedAt: v.optional(v.number()),
+    appliedBy: v.optional(v.id('users')),
+    appliedVersionId: v.optional(v.id('recipeVersions')),
+    category: v.union(
+      v.literal('ingredient'),
+      v.literal('step'),
+      v.literal('metadata'),
+      v.literal('note'),
+      v.literal('mixed'),
+    ),
+    operations: v.array(
+      v.object({
+        type: v.union(
+          v.literal('add'),
+          v.literal('modify'),
+          v.literal('delete'),
+          v.literal('reorder'),
+        ),
+        target: v.union(
+          v.literal('ingredient'),
+          v.literal('step'),
+          v.literal('metadata'),
+          v.literal('note'),
+        ),
+        targetId: v.optional(v.string()),
+        position: v.optional(v.number()),
+        data: v.any(), // Flexible object for new/modified content
+        before: v.optional(v.any()), // Snapshot of previous state
+      }),
+    ),
+    description: v.string(),
+    rejectedOperations: v.optional(v.array(v.number())), // Indices of rejected operations
+    appliedOperations: v.optional(v.array(v.number())), // Indices of applied operations
+    conflictResolution: v.optional(
+      v.object({
+        strategy: v.union(v.literal('manual'), v.literal('auto-merge')),
+        resolvedOperations: v.optional(v.array(v.any())),
+      }),
+    ),
+  })
+    .index('by_recipe_status', ['recipeId', 'status'])
+    .index('by_thread', ['threadId'])
+    .index('by_created', ['createdAt']),
+  recipeThreads: defineTable({
+    recipeId: v.id('recipes'),
+    threadId: v.string(), // Convex Agent thread ID
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    lastMessageAt: v.number(),
+  })
+    .index('by_recipe', ['recipeId', 'lastMessageAt'])
+    .index('by_thread', ['threadId']),
+  recipeCollaborators: defineTable({
+    recipeId: v.id('recipes'),
+    userId: v.id('users'),
+    role: v.union(v.literal('owner'), v.literal('editor'), v.literal('viewer')),
+    addedAt: v.number(),
+    addedBy: v.id('users'),
+  })
+    .index('by_recipe_user', ['recipeId', 'userId'])
+    .index('by_user', ['userId']),
 });

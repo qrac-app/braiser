@@ -1,0 +1,557 @@
+import { v } from 'convex/values';
+import { mutation, query } from './_generated/server';
+import { authComponent } from './auth';
+import type { Id } from './_generated/dataModel';
+
+/**
+ * Get authenticated user ID from users table, throwing if not authenticated
+ */
+async function getAuthenticatedUserId(ctx: any): Promise<Id<'users'>> {
+  const authUser = await authComponent.getAuthUser(ctx);
+  if (!authUser._id) {
+    throw new Error('Invalid user session. Please log in again.');
+  }
+
+  // Look up user in users table by authId
+  const user = await ctx.db
+    .query('users')
+    .withIndex('authId', (q: any) => q.eq('authId', authUser._id))
+    .unique();
+
+  if (!user) {
+    throw new Error('User not found in users table');
+  }
+
+  return user._id;
+}
+
+/**
+ * Check if user has permission to edit a recipe
+ */
+async function checkEditPermission(
+  ctx: any,
+  recipeId: Id<'recipes'>,
+  userId: Id<'users'>,
+): Promise<void> {
+  const recipe = await ctx.db.get(recipeId);
+  if (!recipe) {
+    throw new Error('Recipe not found');
+  }
+
+  // Owner always has permission
+  if (recipe.createdBy === userId) {
+    return;
+  }
+
+  // Check collaborators array
+  if (recipe.collaborators.includes(userId)) {
+    return;
+  }
+
+  // Check recipeCollaborators table for more granular permissions
+  const collaborator = await ctx.db
+    .query('recipeCollaborators')
+    .withIndex('by_recipe_user', (q: any) =>
+      q.eq('recipeId', recipeId).eq('userId', userId),
+    )
+    .unique();
+
+  if (
+    collaborator &&
+    (collaborator.role === 'owner' || collaborator.role === 'editor')
+  ) {
+    return;
+  }
+
+  throw new Error('You do not have permission to edit this recipe');
+}
+
+/**
+ * Check if user has permission to view a recipe
+ */
+async function checkViewPermission(
+  ctx: any,
+  recipeId: Id<'recipes'>,
+  userId: Id<'users'>,
+): Promise<void> {
+  const recipe = await ctx.db.get(recipeId);
+  if (!recipe) {
+    throw new Error('Recipe not found');
+  }
+
+  // Public recipes are viewable by anyone
+  if (recipe.visibility === 'public') {
+    return;
+  }
+
+  // Creator always has permission
+  if (recipe.createdBy === userId) {
+    return;
+  }
+
+  // Check collaborators
+  if (recipe.collaborators.includes(userId)) {
+    return;
+  }
+
+  // Check recipeCollaborators table
+  const collaborator = await ctx.db
+    .query('recipeCollaborators')
+    .withIndex('by_recipe_user', (q: any) =>
+      q.eq('recipeId', recipeId).eq('userId', userId),
+    )
+    .unique();
+
+  if (collaborator) {
+    return;
+  }
+
+  // Shared recipes: check if user is in collaborators array
+  if (recipe.visibility === 'shared') {
+    throw new Error('You do not have permission to view this recipe');
+  }
+
+  // Private recipes: only creator and explicit collaborators
+  throw new Error('You do not have permission to view this recipe');
+}
+
+/**
+ * Create a new recipe with initial version
+ */
+export const createRecipe = mutation({
+  args: {
+    title: v.string(),
+    description: v.optional(v.string()),
+    visibility: v.optional(
+      v.union(v.literal('private'), v.literal('shared'), v.literal('public')),
+    ),
+    ingredients: v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        amount: v.optional(v.string()),
+        unit: v.optional(v.string()),
+        order: v.number(),
+      }),
+    ),
+    steps: v.array(
+      v.object({
+        id: v.string(),
+        content: v.string(),
+        order: v.number(),
+      }),
+    ),
+    notes: v.optional(v.string()),
+    metadata: v.optional(
+      v.object({
+        servings: v.optional(v.number()),
+        prepTime: v.optional(v.number()),
+        cookTime: v.optional(v.number()),
+        tags: v.optional(v.array(v.string())),
+        cuisine: v.optional(v.string()),
+        difficulty: v.optional(v.string()),
+      }),
+    ),
+  },
+  returns: v.object({
+    recipeId: v.id('recipes'),
+    versionId: v.id('recipeVersions'),
+  }),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    const now = Date.now();
+
+    // Split metadata into recipe metadata and version metadata
+    const recipeMetadata = args.metadata
+      ? {
+          tags: args.metadata.tags,
+          cuisine: args.metadata.cuisine,
+          difficulty: args.metadata.difficulty,
+        }
+      : undefined;
+
+    const versionMetadata = args.metadata
+      ? {
+          servings: args.metadata.servings,
+          prepTime: args.metadata.prepTime,
+          cookTime: args.metadata.cookTime,
+        }
+      : undefined;
+
+    // Create recipe
+    const recipeId = await ctx.db.insert('recipes', {
+      title: args.title,
+      description: args.description,
+      createdBy: userId,
+      createdAt: now,
+      updatedAt: now,
+      visibility: args.visibility || 'private',
+      collaborators: [],
+      metadata: recipeMetadata,
+    });
+
+    // Create initial version
+    const versionId = await ctx.db.insert('recipeVersions', {
+      recipeId,
+      versionNumber: 1,
+      createdBy: userId,
+      createdAt: now,
+      changeType: 'initial',
+      changeDescription: 'Initial recipe version',
+      ingredients: args.ingredients,
+      steps: args.steps,
+      notes: args.notes,
+      metadata: versionMetadata,
+    });
+
+    // Update recipe with current version
+    await ctx.db.patch(recipeId, {
+      currentVersionId: versionId,
+    });
+
+    return { recipeId, versionId };
+  },
+});
+
+/**
+ * Get a recipe by ID
+ */
+export const getRecipe = query({
+  args: {
+    recipeId: v.id('recipes'),
+  },
+  returns: v.union(
+    v.object({
+      _id: v.id('recipes'),
+      _creationTime: v.number(),
+      title: v.string(),
+      description: v.optional(v.string()),
+      createdBy: v.id('users'),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      currentVersionId: v.optional(v.id('recipeVersions')),
+      visibility: v.union(
+        v.literal('private'),
+        v.literal('shared'),
+        v.literal('public'),
+      ),
+      collaborators: v.array(v.id('users')),
+      metadata: v.optional(
+        v.object({
+          tags: v.optional(v.array(v.string())),
+          cuisine: v.optional(v.string()),
+          difficulty: v.optional(v.string()),
+        }),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkViewPermission(ctx, args.recipeId, userId);
+    return await ctx.db.get(args.recipeId);
+  },
+});
+
+/**
+ * Get current version of a recipe
+ */
+export const getCurrentVersion = query({
+  args: {
+    recipeId: v.id('recipes'),
+  },
+  returns: v.union(
+    v.object({
+      _id: v.id('recipeVersions'),
+      _creationTime: v.number(),
+      recipeId: v.id('recipes'),
+      versionNumber: v.number(),
+      createdBy: v.id('users'),
+      createdAt: v.number(),
+      parentVersionId: v.optional(v.id('recipeVersions')),
+      changeType: v.union(
+        v.literal('initial'),
+        v.literal('edit'),
+        v.literal('merge'),
+        v.literal('rollback'),
+      ),
+      changeDescription: v.optional(v.string()),
+      proposalId: v.optional(v.id('proposals')),
+      ingredients: v.array(
+        v.object({
+          id: v.string(),
+          name: v.string(),
+          amount: v.optional(v.string()),
+          unit: v.optional(v.string()),
+          order: v.number(),
+        }),
+      ),
+      steps: v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+      notes: v.optional(v.string()),
+      metadata: v.optional(
+        v.object({
+          servings: v.optional(v.number()),
+          prepTime: v.optional(v.number()),
+          cookTime: v.optional(v.number()),
+        }),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkViewPermission(ctx, args.recipeId, userId);
+
+    const recipe = await ctx.db.get(args.recipeId);
+    if (!recipe) {
+      return null;
+    }
+
+    if (!recipe.currentVersionId) {
+      return null;
+    }
+
+    return await ctx.db.get(recipe.currentVersionId);
+  },
+});
+
+/**
+ * Get version history for a recipe
+ */
+export const getVersionHistory = query({
+  args: {
+    recipeId: v.id('recipes'),
+  },
+  returns: v.array(
+    v.object({
+      _id: v.id('recipeVersions'),
+      _creationTime: v.number(),
+      versionNumber: v.number(),
+      createdAt: v.number(),
+      changeType: v.union(
+        v.literal('initial'),
+        v.literal('edit'),
+        v.literal('merge'),
+        v.literal('rollback'),
+      ),
+      changeDescription: v.optional(v.string()),
+      createdBy: v.id('users'),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkViewPermission(ctx, args.recipeId, userId);
+
+    const versions = await ctx.db
+      .query('recipeVersions')
+      .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
+      .order('desc')
+      .collect();
+
+    return versions.map((version) => ({
+      _id: version._id,
+      _creationTime: version._creationTime,
+      versionNumber: version.versionNumber,
+      createdAt: version.createdAt,
+      changeType: version.changeType,
+      changeDescription: version.changeDescription,
+      createdBy: version.createdBy,
+    }));
+  },
+});
+
+/**
+ * Get a specific version by ID
+ */
+export const getVersion = query({
+  args: {
+    versionId: v.id('recipeVersions'),
+  },
+  returns: v.union(
+    v.object({
+      _id: v.id('recipeVersions'),
+      _creationTime: v.number(),
+      recipeId: v.id('recipes'),
+      versionNumber: v.number(),
+      createdBy: v.id('users'),
+      createdAt: v.number(),
+      parentVersionId: v.optional(v.id('recipeVersions')),
+      changeType: v.union(
+        v.literal('initial'),
+        v.literal('edit'),
+        v.literal('merge'),
+        v.literal('rollback'),
+      ),
+      changeDescription: v.optional(v.string()),
+      proposalId: v.optional(v.id('proposals')),
+      ingredients: v.array(
+        v.object({
+          id: v.string(),
+          name: v.string(),
+          amount: v.optional(v.string()),
+          unit: v.optional(v.string()),
+          order: v.number(),
+        }),
+      ),
+      steps: v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+      notes: v.optional(v.string()),
+      metadata: v.optional(
+        v.object({
+          servings: v.optional(v.number()),
+          prepTime: v.optional(v.number()),
+          cookTime: v.optional(v.number()),
+        }),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    const version = await ctx.db.get(args.versionId);
+    if (!version) {
+      return null;
+    }
+
+    await checkViewPermission(ctx, version.recipeId, userId);
+    return version;
+  },
+});
+
+/**
+ * List recipes for the authenticated user
+ */
+export const listRecipes = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id('recipes'),
+      _creationTime: v.number(),
+      title: v.string(),
+      description: v.optional(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      visibility: v.union(
+        v.literal('private'),
+        v.literal('shared'),
+        v.literal('public'),
+      ),
+    }),
+  ),
+  handler: async (ctx) => {
+    const userId = await getAuthenticatedUserId(ctx);
+
+    // Get recipes created by user
+    const created = await ctx.db
+      .query('recipes')
+      .withIndex('by_creator', (q: any) => q.eq('createdBy', userId))
+      .collect();
+
+    // Get recipes where user is a collaborator
+    // Note: Array index queries need to match the array element
+    const collaborated = await ctx.db
+      .query('recipes')
+      .filter((q: any) => q.eq(q.field('collaborators'), userId))
+      .collect();
+
+    // Get recipes from recipeCollaborators table
+    const collaboratorRecords = await ctx.db
+      .query('recipeCollaborators')
+      .withIndex('by_user', (q: any) => q.eq('userId', userId))
+      .collect();
+
+    const collaboratorRecipeIds = new Set(
+      collaboratorRecords.map((r) => r.recipeId),
+    );
+
+    // Get public recipes
+    const publicRecipes = await ctx.db
+      .query('recipes')
+      .filter((q) => q.eq(q.field('visibility'), 'public'))
+      .collect();
+
+    // Combine and deduplicate
+    const allRecipeIds = new Set<Id<'recipes'>>();
+    [...created, ...collaborated, ...publicRecipes].forEach((r) => {
+      allRecipeIds.add(r._id);
+    });
+    collaboratorRecipeIds.forEach((id) => {
+      allRecipeIds.add(id);
+    });
+
+    // Fetch recipes and sort by updatedAt
+    const recipes = await Promise.all(
+      Array.from(allRecipeIds).map((id) => ctx.db.get(id)),
+    );
+
+    return recipes
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .map((r) => ({
+        _id: r._id,
+        _creationTime: r._creationTime,
+        title: r.title,
+        description: r.description,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        visibility: r.visibility,
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+});
+
+/**
+ * Update recipe metadata (non-versioned fields)
+ */
+export const updateRecipeMetadata = mutation({
+  args: {
+    recipeId: v.id('recipes'),
+    title: v.optional(v.string()),
+    description: v.optional(v.string()),
+    visibility: v.optional(
+      v.union(v.literal('private'), v.literal('shared'), v.literal('public')),
+    ),
+    metadata: v.optional(
+      v.object({
+        tags: v.optional(v.array(v.string())),
+        cuisine: v.optional(v.string()),
+        difficulty: v.optional(v.string()),
+      }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkEditPermission(ctx, args.recipeId, userId);
+
+    const updates: any = {
+      updatedAt: Date.now(),
+    };
+
+    if (args.title !== undefined) {
+      updates.title = args.title;
+    }
+    if (args.description !== undefined) {
+      updates.description = args.description;
+    }
+    if (args.visibility !== undefined) {
+      updates.visibility = args.visibility;
+    }
+    if (args.metadata !== undefined) {
+      updates.metadata = args.metadata;
+    }
+
+    await ctx.db.patch(args.recipeId, updates);
+    return null;
+  },
+});

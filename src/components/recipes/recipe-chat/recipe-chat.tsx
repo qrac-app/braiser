@@ -46,9 +46,16 @@ export function RecipeChat({
     console.log('Clear conversation history');
   };
 
+  // Map proposal section keys to actual tab IDs
+  const sectionToTabMap: Record<string, string> = {
+    steps: 'instructions',
+    metadata: 'summary',
+  };
+
   const handleSectionClick = (section: string) => {
     if (onTabChange) {
-      onTabChange(section);
+      const tabId = sectionToTabMap[section] ?? (section || 'instructions');
+      onTabChange(tabId);
     }
   };
 

@@ -16,12 +16,20 @@ export function RecipeAboutTab({
   recipe,
   currentVersion,
 }: RecipeAboutTabProps) {
+  // Merge metadata from both recipe and currentVersion to check for content
+  const metadata = {
+    ...recipe.metadata,
+    ...currentVersion?.metadata,
+  };
+
   const hasContent =
     recipe.description ||
-    (recipe.metadata &&
-      (recipe.metadata.tags?.length ||
-        recipe.metadata.cuisine ||
-        recipe.metadata.difficulty));
+    metadata.tags?.length ||
+    metadata.cuisine ||
+    metadata.difficulty ||
+    metadata.servings ||
+    metadata.prepTime ||
+    metadata.cookTime;
 
   if (!hasContent) {
     return (

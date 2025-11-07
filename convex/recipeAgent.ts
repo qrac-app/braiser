@@ -143,6 +143,18 @@ const createProposalTool = createTool({
           `Add operation for ${op.target} must include position/order field`,
         );
       }
+      // Validate that modify/delete/reorder operations have targetId
+      if (
+        op.type === 'modify' ||
+        op.type === 'delete' ||
+        op.type === 'reorder'
+      ) {
+        if (!op.targetId) {
+          throw new Error(
+            `${op.type} operation for ${op.target} must include a non-empty targetId field`,
+          );
+        }
+      }
     }
 
     // Call the mutation to create the proposal

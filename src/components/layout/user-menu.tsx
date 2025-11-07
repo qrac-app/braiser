@@ -34,10 +34,23 @@ export function UserMenu() {
     }
   };
 
+  const getAriaLabel = () => {
+    if (user === undefined) {
+      return 'Loading user';
+    }
+    if (user.name) {
+      return `Open menu for ${user.name}`;
+    }
+    return 'Open user menu';
+  };
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="relative flex h-9 w-9 items-center justify-center rounded-full outline-none ring-offset-background transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+        <button
+          aria-label={getAriaLabel()}
+          className="relative flex h-9 w-9 items-center justify-center rounded-full outline-none ring-offset-background transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
           {user === undefined ? (
             <div className="h-9 w-9 animate-pulse rounded-full bg-muted" />
           ) : (

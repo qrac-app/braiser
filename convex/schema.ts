@@ -45,7 +45,8 @@ export default defineSchema({
   })
     .index('by_creator', ['createdBy'])
     .index('by_updated', ['updatedAt'])
-    .index('by_collaborator', ['collaborators']),
+    .index('by_collaborator', ['collaborators'])
+    .index('by_visibility', ['visibility']),
   recipeVersions: defineTable({
     recipeId: v.id('recipes'),
     versionNumber: v.number(),

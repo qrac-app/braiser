@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { authComponent } from './auth';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 
 /**
  * Get authenticated user ID from users table, throwing if not authenticated
@@ -430,6 +430,103 @@ export const getVersion = query({
 });
 
 /**
+ * Batch fetch recipes by IDs and format them consistently
+ * Handles missing IDs gracefully by filtering them out
+ */
+async function fetchRecipesByIds(
+  ctx: any,
+  recipeIds: Array<Id<'recipes'>>,
+): Promise<
+  Array<{
+    _id: Id<'recipes'>;
+    _creationTime: number;
+    title: string;
+    description?: string;
+    createdAt: number;
+    updatedAt: number;
+    visibility: 'private' | 'shared' | 'public';
+  }>
+> {
+  if (recipeIds.length === 0) {
+    return [];
+  }
+
+  // Batch fetch all recipes by ID
+  const recipes = await Promise.all(recipeIds.map((id) => ctx.db.get(id)));
+
+  // Filter out nulls (missing recipes) and format
+  return recipes
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .map((r) => ({
+      _id: r._id,
+      _creationTime: r._creationTime,
+      title: r.title,
+      description: r.description,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      visibility: r.visibility,
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/**
+ * Get all recipes accessible to a user (created, collaborated, or public)
+ * Returns recipes sorted by updatedAt (newest first)
+ */
+async function getUserAccessibleRecipes(
+  ctx: any,
+  userId: Id<'users'>,
+): Promise<
+  Array<{
+    _id: Id<'recipes'>;
+    _creationTime: number;
+    title: string;
+    description?: string;
+    createdAt: number;
+    updatedAt: number;
+    visibility: 'private' | 'shared' | 'public';
+  }>
+> {
+  // Get recipe IDs created by user (indexed query)
+  const created = await ctx.db
+    .query('recipes')
+    .withIndex('by_creator', (q: any) => q.eq('createdBy', userId))
+    .collect();
+  const createdRecipeIds = created.map((r: Doc<'recipes'>) => r._id);
+
+  // Get recipe IDs from recipeCollaborators table (indexed query)
+  const collaboratorRecords = await ctx.db
+    .query('recipeCollaborators')
+    .withIndex('by_user', (q: any) => q.eq('userId', userId))
+    .collect();
+  const collaboratorRecipeIds = collaboratorRecords.map(
+    (r: Doc<'recipeCollaborators'>) => r.recipeId,
+  );
+
+  // Get public recipe IDs (indexed query)
+  const publicRecipes = await ctx.db
+    .query('recipes')
+    .withIndex('by_visibility', (q: any) => q.eq('visibility', 'public'))
+    .collect();
+  const publicRecipeIds = publicRecipes.map((r: Doc<'recipes'>) => r._id);
+
+  // Combine and deduplicate recipe IDs
+  const allRecipeIds = new Set<Id<'recipes'>>();
+  createdRecipeIds.forEach((id: Id<'recipes'>) => {
+    allRecipeIds.add(id);
+  });
+  collaboratorRecipeIds.forEach((id: Id<'recipes'>) => {
+    allRecipeIds.add(id);
+  });
+  publicRecipeIds.forEach((id: Id<'recipes'>) => {
+    allRecipeIds.add(id);
+  });
+
+  // Batch fetch all recipes using the helper
+  return await fetchRecipesByIds(ctx, Array.from(allRecipeIds));
+}
+
+/**
  * List recipes for the authenticated user
  */
 export const listRecipes = query({
@@ -451,62 +548,7 @@ export const listRecipes = query({
   ),
   handler: async (ctx) => {
     const userId = await getAuthenticatedUserId(ctx);
-
-    // Get recipes created by user
-    const created = await ctx.db
-      .query('recipes')
-      .withIndex('by_creator', (q: any) => q.eq('createdBy', userId))
-      .collect();
-
-    // Get recipes where user is a collaborator
-    // Collect all recipes and filter in TypeScript since collaborators is an array
-    const allRecipes = await ctx.db.query('recipes').collect();
-    const collaborated = allRecipes.filter((recipe) =>
-      recipe.collaborators.includes(userId),
-    );
-
-    // Get recipes from recipeCollaborators table
-    const collaboratorRecords = await ctx.db
-      .query('recipeCollaborators')
-      .withIndex('by_user', (q: any) => q.eq('userId', userId))
-      .collect();
-
-    const collaboratorRecipeIds = new Set(
-      collaboratorRecords.map((r) => r.recipeId),
-    );
-
-    // Get public recipes
-    const publicRecipes = await ctx.db
-      .query('recipes')
-      .filter((q) => q.eq(q.field('visibility'), 'public'))
-      .collect();
-
-    // Combine and deduplicate
-    const allRecipeIds = new Set<Id<'recipes'>>();
-    [...created, ...collaborated, ...publicRecipes].forEach((r) => {
-      allRecipeIds.add(r._id);
-    });
-    collaboratorRecipeIds.forEach((id) => {
-      allRecipeIds.add(id);
-    });
-
-    // Fetch recipes and sort by updatedAt
-    const recipes = await Promise.all(
-      Array.from(allRecipeIds).map((id) => ctx.db.get(id)),
-    );
-
-    return recipes
-      .filter((r): r is NonNullable<typeof r> => r !== null)
-      .map((r) => ({
-        _id: r._id,
-        _creationTime: r._creationTime,
-        title: r.title,
-        description: r.description,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-        visibility: r.visibility,
-      }))
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    return await getUserAccessibleRecipes(ctx, userId);
   },
 });
 
@@ -541,51 +583,11 @@ export const searchRecipes = query({
       return [];
     }
 
-    // Get recipes created by user
-    const created = await ctx.db
-      .query('recipes')
-      .withIndex('by_creator', (q: any) => q.eq('createdBy', userId))
-      .collect();
-
-    // Get recipes where user is a collaborator
-    const allRecipes = await ctx.db.query('recipes').collect();
-    const collaborated = allRecipes.filter((recipe) =>
-      recipe.collaborators.includes(userId),
-    );
-
-    // Get recipes from recipeCollaborators table
-    const collaboratorRecords = await ctx.db
-      .query('recipeCollaborators')
-      .withIndex('by_user', (q: any) => q.eq('userId', userId))
-      .collect();
-
-    const collaboratorRecipeIds = new Set(
-      collaboratorRecords.map((r) => r.recipeId),
-    );
-
-    // Get public recipes
-    const publicRecipes = await ctx.db
-      .query('recipes')
-      .filter((q) => q.eq(q.field('visibility'), 'public'))
-      .collect();
-
-    // Combine and deduplicate
-    const allRecipeIds = new Set<Id<'recipes'>>();
-    [...created, ...collaborated, ...publicRecipes].forEach((r) => {
-      allRecipeIds.add(r._id);
-    });
-    collaboratorRecipeIds.forEach((id) => {
-      allRecipeIds.add(id);
-    });
-
-    // Fetch recipes
-    const recipes = await Promise.all(
-      Array.from(allRecipeIds).map((id) => ctx.db.get(id)),
-    );
+    // Get all accessible recipes
+    const recipes = await getUserAccessibleRecipes(ctx, userId);
 
     // Filter recipes by search query (title or description)
-    const filtered = recipes
-      .filter((r): r is NonNullable<typeof r> => r !== null)
+    return recipes
       .filter((r) => {
         const titleMatch = r.title.toLowerCase().includes(queryLower);
         const descriptionMatch = r.description
@@ -593,19 +595,7 @@ export const searchRecipes = query({
           : false;
         return titleMatch || descriptionMatch;
       })
-      .map((r) => ({
-        _id: r._id,
-        _creationTime: r._creationTime,
-        title: r.title,
-        description: r.description,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-        visibility: r.visibility,
-      }))
-      .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 10); // Limit to top 10 matches
-
-    return filtered;
   },
 });
 

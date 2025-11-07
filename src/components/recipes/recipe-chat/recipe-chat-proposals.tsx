@@ -25,6 +25,7 @@ export function RecipeChatProposals({
   const hasProposals =
     proposalCounts.ingredients > 0 ||
     proposalCounts.steps > 0 ||
+    proposalCounts.metadata > 0 ||
     proposalCounts.notes > 0;
 
   if (!hasProposals) return null;
@@ -48,6 +49,15 @@ export function RecipeChatProposals({
             onClick={() => onSectionClick('instructions')}
           >
             Instructions ({proposalCounts.steps})
+          </Badge>
+        )}
+        {proposalCounts.metadata > 0 && (
+          <Badge
+            variant="secondary"
+            className="cursor-pointer hover:bg-primary/20"
+            onClick={() => onSectionClick('metadata')}
+          >
+            Metadata ({proposalCounts.metadata})
           </Badge>
         )}
         {proposalCounts.notes > 0 && (

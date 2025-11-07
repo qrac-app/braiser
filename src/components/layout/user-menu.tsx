@@ -38,12 +38,16 @@ export function UserMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="relative flex h-9 w-9 items-center justify-center rounded-full outline-none ring-offset-background transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-          <Avatar className="h-9 w-9">
-            {user?.image && (
-              <AvatarImage src={user.image} alt={user.name || 'User'} />
-            )}
-            <AvatarFallback>{getUserInitials(user?.name)}</AvatarFallback>
-          </Avatar>
+          {user === undefined ? (
+            <div className="h-9 w-9 animate-pulse rounded-full bg-muted" />
+          ) : (
+            <Avatar className="h-9 w-9">
+              {user.image && (
+                <AvatarImage src={user.image} alt={user.name || 'User'} />
+              )}
+              <AvatarFallback>{getUserInitials(user.name)}</AvatarFallback>
+            </Avatar>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -73,4 +77,3 @@ export function UserMenu() {
     </DropdownMenu>
   );
 }
-

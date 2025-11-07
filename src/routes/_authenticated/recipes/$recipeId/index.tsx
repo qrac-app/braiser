@@ -1,17 +1,22 @@
 import { api } from '@convex/_generated/api';
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
-import { Authenticated, useMutation, useQuery } from 'convex/react';
-import { ArrowLeftIcon, ClockIcon } from 'lucide-react';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { Authenticated, useQuery } from 'convex/react';
+import { ArrowLeftIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+import type { ImperativePanelHandle } from 'react-resizable-panels';
 import type { Id } from '@convex/_generated/dataModel';
 import { CollaboratorsList } from '~/components/recipes/collaborators-list';
-import { ProposalsSummary } from '~/components/recipes/proposals-summary';
-import { RecipeChat } from '~/components/recipes/recipe-chat';
+import { RecipeChat } from '~/components/recipes/recipe-chat/recipe-chat';
 import { RecipeDiffView } from '~/components/recipes/recipe-diff-view';
-import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
-import { Badge } from '~/components/ui/badge';
+import { RecipeHeader } from '~/components/recipes/recipe-header';
+import { RecipeHistoryTab } from '~/components/recipes/recipe-history-tab';
+import { RecipePageLayout } from '~/components/recipes/recipe-page-layout';
+import { RecipeAboutTab } from '~/components/recipes/recipe-about-tab';
 import { Button } from '~/components/ui/button';
-import { Input } from '~/components/ui/input';
+import { Card, CardContent } from '~/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
+import { cn } from '~/lib/utils';
 
 export const Route = createFileRoute('/_authenticated/recipes/$recipeId/')({
   component: RecipeDetail,
@@ -20,107 +25,64 @@ export const Route = createFileRoute('/_authenticated/recipes/$recipeId/')({
 function RecipeDetail() {
   const { recipeId } = Route.useParams();
   const navigate = useNavigate();
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [titleValue, setTitleValue] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-  const [titleError, setTitleError] = useState<string | null>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  const [activeTab, setActiveTab] = useState('summary');
+  const [isChatVisible, setIsChatVisible] = useState(true);
+  const [showChatButton, setShowChatButton] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+  const chatPanelRef = useRef<ImperativePanelHandle>(null);
 
   const recipe = useQuery(api.recipes.getRecipe, {
     recipeId: recipeId as Id<'recipes'>,
   });
-  const updateRecipeMetadata = useMutation(api.recipes.updateRecipeMetadata);
+  const currentVersion = useQuery(api.recipes.getCurrentVersion, {
+    recipeId: recipeId as Id<'recipes'>,
+  });
+  const pendingProposals = useQuery(api.proposals.listProposals, {
+    recipeId: recipeId as Id<'recipes'>,
+    status: 'pending',
+  });
 
-  // Sync title value when recipe changes
+  // Determine which tabs have pending proposals
+  const hasIngredientProposals =
+    pendingProposals?.some(
+      (p) => p.category === 'ingredient' || p.category === 'mixed',
+    ) ?? false;
+  const hasStepProposals =
+    pendingProposals?.some(
+      (p) => p.category === 'step' || p.category === 'mixed',
+    ) ?? false;
+  const hasNoteProposals =
+    pendingProposals?.some(
+      (p) => p.category === 'note' || p.category === 'mixed',
+    ) ?? false;
+
+  // Handle chat visibility changes with animation
   useEffect(() => {
-    if (recipe && !isEditingTitle) {
-      setTitleValue(recipe.title);
+    if (chatPanelRef.current) {
+      if (isChatVisible) {
+        chatPanelRef.current.expand();
+        setShowChatButton(false); // Hide button immediately when chat becomes visible
+      } else {
+        chatPanelRef.current.collapse();
+        // Delay showing button until animation completes (300ms matches transition duration)
+        const timer = setTimeout(() => {
+          setShowChatButton(true);
+        }, 350);
+        return () => clearTimeout(timer);
+      }
     }
-  }, [recipe, isEditingTitle]);
-
-  // Focus input when entering edit mode
-  useEffect(() => {
-    if (isEditingTitle && titleInputRef.current) {
-      titleInputRef.current.focus();
-      titleInputRef.current.select();
-    }
-  }, [isEditingTitle]);
-
-  // Auto-dismiss error after 5 seconds
-  useEffect(() => {
-    if (titleError) {
-      const timer = setTimeout(() => {
-        setTitleError(null);
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [titleError]);
-
-  const handleTitleClick = () => {
-    if (recipe) {
-      setTitleValue(recipe.title);
-      setIsEditingTitle(true);
-      setTitleError(null); // Clear any previous error when starting to edit
-    }
-  };
-
-  const handleTitleSave = async () => {
-    if (!recipe || !titleValue.trim() || titleValue.trim() === recipe.title) {
-      setIsEditingTitle(false);
-      return;
-    }
-
-    setIsSaving(true);
-    setTitleError(null); // Clear any previous error
-    try {
-      await updateRecipeMetadata({
-        recipeId: recipeId as Id<'recipes'>,
-        title: titleValue.trim(),
-      });
-      setIsEditingTitle(false);
-    } catch (error) {
-      console.error('Failed to update recipe title:', error);
-      // Reset to original title on error
-      setTitleValue(recipe.title);
-      setIsEditingTitle(false);
-      // Set user-facing error message
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error occurred';
-      setTitleError(
-        `Failed to update recipe title. ${errorMessage !== 'Unknown error occurred' ? errorMessage : 'Please try again.'}`,
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleTitleCancel = () => {
-    if (recipe) {
-      setTitleValue(recipe.title);
-    }
-    setIsEditingTitle(false);
-  };
-
-  const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleTitleSave();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      handleTitleCancel();
-    }
-  };
+  }, [isChatVisible]);
 
   if (recipe === undefined) {
     return (
       <Authenticated>
-        <main className="min-h-screen p-8">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center py-12">
+        <RecipePageLayout>
+          <div className="flex-1 flex items-center justify-center px-4 pt-6">
+            <div className="text-center">
               <p className="text-muted-foreground">Loading recipe...</p>
             </div>
           </div>
-        </main>
+        </RecipePageLayout>
       </Authenticated>
     );
   }
@@ -128,9 +90,9 @@ function RecipeDetail() {
   if (recipe === null) {
     return (
       <Authenticated>
-        <main className="min-h-screen p-8">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center py-12">
+        <RecipePageLayout>
+          <div className="flex-1 flex items-center justify-center px-4 pt-6">
+            <div className="text-center">
               <h2 className="text-2xl font-bold mb-2">Recipe not found</h2>
               <p className="text-muted-foreground mb-4">
                 The recipe you're looking for doesn't exist or you don't have
@@ -142,85 +104,175 @@ function RecipeDetail() {
               </Button>
             </div>
           </div>
-        </main>
+        </RecipePageLayout>
       </Authenticated>
     );
   }
 
   return (
     <Authenticated>
-      <main className="min-h-screen p-8">
-        <div className="max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="mb-6">
-            <div className="flex justify-between items-start">
-              <div className="flex-1">
-                {isEditingTitle ? (
-                  <Input
-                    ref={titleInputRef}
-                    value={titleValue}
-                    onChange={(e) => setTitleValue(e.target.value)}
-                    onBlur={handleTitleSave}
-                    onKeyDown={handleTitleKeyDown}
-                    disabled={isSaving}
-                    className="text-4xl font-bold mb-2 h-auto py-2 px-3 md:text-4xl"
+      <RecipePageLayout>
+        <PanelGroup direction="horizontal" className="flex-1 min-h-0">
+          {/* Left Column: Recipe Header + Tabs + Content */}
+          <Panel
+            defaultSize={65}
+            minSize={30}
+            className="flex flex-col min-h-0"
+          >
+            <div className="flex flex-col min-h-0 h-full px-4 pt-6 pb-1">
+              {/* Recipe Header - Sticky */}
+              <RecipeHeader
+                recipe={recipe}
+                recipeId={recipeId as Id<'recipes'>}
+                showChatButton={showChatButton}
+                onShowChat={() => setIsChatVisible(true)}
+              />
+
+              {/* Tabs */}
+              <Tabs
+                value={activeTab}
+                onValueChange={setActiveTab}
+                className="flex-1 flex flex-col min-h-0"
+              >
+                <TabsList className="shrink-0 mb-4">
+                  <TabsTrigger value="summary">About</TabsTrigger>
+                  <TabsTrigger
+                    value="ingredients"
+                    className={cn(
+                      hasIngredientProposals &&
+                        'relative border-primary/50 bg-primary/5',
+                    )}
+                  >
+                    Ingredients
+                    {hasIngredientProposals && (
+                      <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="instructions"
+                    className={cn(
+                      hasStepProposals &&
+                        'relative border-primary/50 bg-primary/5',
+                    )}
+                  >
+                    Instructions
+                    {hasStepProposals && (
+                      <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="notes"
+                    className={cn(
+                      hasNoteProposals &&
+                        'relative border-primary/50 bg-primary/5',
+                    )}
+                  >
+                    Notes
+                    {hasNoteProposals && (
+                      <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger value="collaborators">Collaborators</TabsTrigger>
+                  <TabsTrigger value="photos">Photos</TabsTrigger>
+                  <TabsTrigger value="history">History</TabsTrigger>
+                </TabsList>
+
+                {/* Tab Content - Each tab scrolls independently */}
+                <TabsContent
+                  value="summary"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <RecipeAboutTab
+                    recipe={recipe}
+                    currentVersion={currentVersion}
                   />
-                ) : (
-                  <h1
-                    className="text-4xl font-bold mb-2 cursor-pointer hover:opacity-80 transition-opacity"
-                    onClick={handleTitleClick}
-                    title="Click to edit title"
-                  >
-                    {recipe.title}
-                  </h1>
-                )}
-                {titleError && (
-                  <Alert variant="destructive" className="mb-4">
-                    <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{titleError}</AlertDescription>
-                  </Alert>
-                )}
-                {recipe.description && (
-                  <p className="text-muted-foreground text-lg mb-4">
-                    {recipe.description}
-                  </p>
-                )}
-                <div className="flex gap-4 items-center text-sm text-muted-foreground">
-                  <Badge variant="outline">{recipe.visibility}</Badge>
-                  <span className="flex items-center gap-1">
-                    <ClockIcon className="h-4 w-4" />
-                    Updated {new Date(recipe.updatedAt).toLocaleDateString()}
-                  </span>
-                  <Link
-                    to="/recipes/$recipeId/history"
-                    params={{ recipeId }}
-                    className="text-primary hover:underline"
-                  >
-                    View History
-                  </Link>
-                </div>
-              </div>
+                </TabsContent>
+                <TabsContent
+                  value="ingredients"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <RecipeDiffView
+                    recipeId={recipeId as Id<'recipes'>}
+                    section="ingredients"
+                    activeTab={activeTab}
+                  />
+                </TabsContent>
+                <TabsContent
+                  value="instructions"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <RecipeDiffView
+                    recipeId={recipeId as Id<'recipes'>}
+                    section="steps"
+                    activeTab={activeTab}
+                  />
+                </TabsContent>
+                <TabsContent
+                  value="notes"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <RecipeDiffView
+                    recipeId={recipeId as Id<'recipes'>}
+                    section="notes"
+                    activeTab={activeTab}
+                  />
+                </TabsContent>
+                <TabsContent
+                  value="collaborators"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <CollaboratorsList recipeId={recipeId as Id<'recipes'>} />
+                </TabsContent>
+                <TabsContent
+                  value="photos"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <p className="text-muted-foreground">
+                        Photos feature coming soon
+                      </p>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+                <TabsContent
+                  value="history"
+                  className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                >
+                  <RecipeHistoryTab recipeId={recipeId as Id<'recipes'>} />
+                </TabsContent>
+              </Tabs>
             </div>
-          </div>
+          </Panel>
 
-          {/* Two-column layout: Recipe content + Chat */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Recipe Content */}
-            <div className="space-y-6">
-              <ProposalsSummary recipeId={recipeId as Id<'recipes'>} />
-              <RecipeDiffView recipeId={recipeId as Id<'recipes'>} />
-
-              {/* Collaborators */}
-              <CollaboratorsList recipeId={recipeId as Id<'recipes'>} />
-            </div>
-
-            {/* Chat Interface */}
-            <div className="lg:sticky lg:top-8 lg:h-[calc(100vh-4rem)]">
-              <RecipeChat recipeId={recipeId as Id<'recipes'>} />
-            </div>
-          </div>
-        </div>
-      </main>
+          {isChatVisible && (
+            <PanelResizeHandle
+              className="w-2 bg-border hover:bg-primary/20 transition-colors cursor-col-resize"
+              onDragging={setIsResizing}
+            />
+          )}
+          {/* Right Column: Chat Interface */}
+          <Panel
+            ref={chatPanelRef}
+            defaultSize={35}
+            minSize={20}
+            collapsible
+            collapsedSize={0}
+            className={cn(
+              'flex flex-col min-h-0 overflow-hidden',
+              !isResizing && 'transition-all duration-300 ease-in-out',
+            )}
+          >
+            <RecipeChat
+              recipeId={recipeId as Id<'recipes'>}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              isVisible={isChatVisible}
+              onHide={() => setIsChatVisible(false)}
+            />
+          </Panel>
+        </PanelGroup>
+      </RecipePageLayout>
     </Authenticated>
   );
 }

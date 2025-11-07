@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useAction } from 'convex/react';
 import { useState } from 'react';
 import { useUIMessages } from '@convex-dev/agent/react';
@@ -69,14 +69,8 @@ function Chats() {
   return (
     <main className="flex h-screen flex-col">
       <div className="border-b p-4">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
+        <div className="max-w-4xl mx-auto">
           <h1 className="text-2xl font-bold">Chat</h1>
-          <Link
-            to="/dashboard"
-            className="text-blue-600 dark:text-blue-400 hover:underline"
-          >
-            ← Back to Dashboard
-          </Link>
         </div>
       </div>
 

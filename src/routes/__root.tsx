@@ -1,4 +1,4 @@
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+// import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import {
   HeadContent,
   Outlet,
@@ -6,7 +6,7 @@ import {
   createRootRouteWithContext,
   useRouteContext,
 } from '@tanstack/react-router';
-import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
+// import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import * as React from 'react';
 import { ConvexBetterAuthProvider } from '@convex-dev/better-auth/react';
 import * as Sentry from '@sentry/tanstackstart-react';
@@ -103,8 +103,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         {children}
-        <ReactQueryDevtools />
-        <TanStackRouterDevtools position="bottom-left" />
+        {/* <ReactQueryDevtools buttonPosition="top-left" /> */}
+        {/* <TanStackRouterDevtools position="bottom-left" /> */}
         <Scripts />
       </body>
     </html>

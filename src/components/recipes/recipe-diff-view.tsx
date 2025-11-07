@@ -9,9 +9,15 @@ import { cn } from '~/lib/utils';
 
 interface RecipeDiffViewProps {
   recipeId: Id<'recipes'>;
+  section?: 'ingredients' | 'steps' | 'metadata' | 'notes' | 'all';
+  activeTab?: string;
 }
 
-export function RecipeDiffView({ recipeId }: RecipeDiffViewProps) {
+export function RecipeDiffView({
+  recipeId,
+  section = 'all',
+  activeTab,
+}: RecipeDiffViewProps) {
   const proposedState = useQuery(api.proposals.getProposedRecipeState, {
     recipeId,
   });
@@ -104,311 +110,380 @@ export function RecipeDiffView({ recipeId }: RecipeDiffViewProps) {
     diffMetadata.notes !== undefined ||
     diffMetadata.metadata.length > 0;
 
+  const showIngredients = section === 'all' || section === 'ingredients';
+  const showSteps = section === 'all' || section === 'steps';
+  const showMetadata = section === 'all' || section === 'metadata';
+  const showNotes = section === 'all' || section === 'notes';
+
   return (
     <div className="space-y-6">
       {/* Ingredients */}
-      {(mergedIngredients.length > 0 || hasPendingChanges) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Ingredients</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {mergedIngredients.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No ingredients</p>
-            ) : (
-              <ul className="space-y-2">
-                {mergedIngredients.map((item) => {
-                  const diff = item.diff;
-                  const isDeleted = diff?.type === 'delete';
-                  const isAdded = diff?.type === 'add';
-                  const isModified = diff?.type === 'modify';
+      {showIngredients && (
+        <>
+          {mergedIngredients.length > 0 || hasPendingChanges ? (
+            <Card>
+              {activeTab !== 'ingredients' && (
+                <CardHeader>
+                  <CardTitle>Ingredients</CardTitle>
+                </CardHeader>
+              )}
+              <CardContent>
+                {mergedIngredients.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No ingredients
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {mergedIngredients.map((item) => {
+                      const diff = item.diff;
+                      const isDeleted = diff?.type === 'delete';
+                      const isAdded = diff?.type === 'add';
+                      const isModified = diff?.type === 'modify';
 
-                  const displayIngredient = item.proposed || item.current!;
+                      const displayIngredient = item.proposed || item.current!;
 
-                  return (
-                    <li
-                      key={displayIngredient.id}
-                      className={cn(
-                        'group flex items-start gap-2 rounded-md p-2 -mx-2 transition-colors',
-                        isDeleted &&
-                          'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
-                        isAdded &&
-                          'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
-                        isModified &&
-                          'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
-                      )}
-                    >
-                      <div className="flex-1 flex gap-2">
-                        {isDeleted && (
-                          <span className="text-muted-foreground line-through">
-                            {item.current?.amount || ''}
-                            {item.current?.unit
-                              ? ` ${item.current.unit}`
-                              : ''}{' '}
-                            {item.current?.name}
-                          </span>
-                        )}
-                        {isModified && item.current && (
-                          <span className="text-muted-foreground line-through text-sm">
-                            {item.current.amount || ''}
-                            {item.current.unit
-                              ? ` ${item.current.unit}`
-                              : ''}{' '}
-                            {item.current.name}
-                          </span>
-                        )}
-                        {!isDeleted && (
-                          <span
-                            className={cn(
-                              isAdded && 'text-green-700 dark:text-green-300',
-                              isModified &&
-                                'text-yellow-700 dark:text-yellow-300',
+                      return (
+                        <li
+                          key={displayIngredient.id}
+                          className={cn(
+                            'group flex items-start gap-2 rounded-md p-2 -mx-2 transition-colors',
+                            isDeleted &&
+                              'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
+                            isAdded &&
+                              'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
+                            isModified &&
+                              'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
+                          )}
+                        >
+                          <div className="flex-1 flex gap-2">
+                            {isDeleted && (
+                              <span className="text-muted-foreground line-through">
+                                {item.current?.amount || ''}
+                                {item.current?.unit
+                                  ? ` ${item.current.unit}`
+                                  : ''}{' '}
+                                {item.current?.name}
+                              </span>
                             )}
-                          >
-                            {displayIngredient.amount || ''}
-                            {displayIngredient.unit
-                              ? ` ${displayIngredient.unit}`
-                              : ''}{' '}
-                            {displayIngredient.name}
-                          </span>
-                        )}
-                      </div>
-                      {diff && (
-                        <OperationControls
-                          proposalId={diff.proposalId}
-                          operationIndex={diff.operationIndex}
-                        />
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+                            {isModified && item.current && (
+                              <span className="text-muted-foreground line-through text-sm">
+                                {item.current.amount || ''}
+                                {item.current.unit
+                                  ? ` ${item.current.unit}`
+                                  : ''}{' '}
+                                {item.current.name}
+                              </span>
+                            )}
+                            {!isDeleted && (
+                              <span
+                                className={cn(
+                                  isAdded &&
+                                    'text-green-700 dark:text-green-300',
+                                  isModified &&
+                                    'text-yellow-700 dark:text-yellow-300',
+                                )}
+                              >
+                                {displayIngredient.amount || ''}
+                                {displayIngredient.unit
+                                  ? ` ${displayIngredient.unit}`
+                                  : ''}{' '}
+                                {displayIngredient.name}
+                              </span>
+                            )}
+                          </div>
+                          {diff && (
+                            <OperationControls
+                              proposalId={diff.proposalId}
+                              operationIndex={diff.operationIndex}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <p className="text-muted-foreground">
+                  No ingredients available yet.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Steps */}
-      {(mergedSteps.length > 0 || hasPendingChanges) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Instructions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {mergedSteps.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No steps</p>
-            ) : (
-              <ol className="space-y-4">
-                {mergedSteps.map((item, index) => {
-                  const diff = item.diff;
-                  const isDeleted = diff?.type === 'delete';
-                  const isAdded = diff?.type === 'add';
-                  const isModified = diff?.type === 'modify';
+      {showSteps && (
+        <>
+          {mergedSteps.length > 0 || hasPendingChanges ? (
+            <Card>
+              {activeTab !== 'instructions' && (
+                <CardHeader>
+                  <CardTitle>Instructions</CardTitle>
+                </CardHeader>
+              )}
+              <CardContent>
+                {mergedSteps.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No steps</p>
+                ) : (
+                  <ol className="space-y-4">
+                    {mergedSteps.map((item, index) => {
+                      const diff = item.diff;
+                      const isDeleted = diff?.type === 'delete';
+                      const isAdded = diff?.type === 'add';
+                      const isModified = diff?.type === 'modify';
 
-                  const displayStep = item.proposed || item.current!;
+                      const displayStep = item.proposed || item.current!;
 
-                  return (
-                    <li
-                      key={displayStep.id}
-                      className={cn(
-                        'group flex gap-4 rounded-md p-2 -mx-2 transition-colors',
-                        isDeleted &&
-                          'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
-                        isAdded &&
-                          'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
-                        isModified &&
-                          'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
-                      )}
-                    >
-                      <span className="font-semibold text-muted-foreground shrink-0">
-                        {index + 1}.
-                      </span>
-                      <div className="flex-1">
-                        {isDeleted && item.current && (
-                          <p className="text-muted-foreground line-through">
-                            {item.current.content}
-                          </p>
-                        )}
-                        {isModified && item.current && (
-                          <p className="text-muted-foreground line-through text-sm mb-1">
-                            {item.current.content}
-                          </p>
-                        )}
-                        {!isDeleted && (
-                          <p
-                            className={cn(
-                              isAdded && 'text-green-700 dark:text-green-300',
-                              isModified &&
-                                'text-yellow-700 dark:text-yellow-300',
+                      return (
+                        <li
+                          key={displayStep.id}
+                          className={cn(
+                            'group flex gap-4 rounded-md p-2 -mx-2 transition-colors',
+                            isDeleted &&
+                              'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
+                            isAdded &&
+                              'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
+                            isModified &&
+                              'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
+                          )}
+                        >
+                          <span className="font-semibold text-muted-foreground shrink-0">
+                            {index + 1}.
+                          </span>
+                          <div className="flex-1">
+                            {isDeleted && item.current && (
+                              <p className="text-muted-foreground line-through">
+                                {item.current.content}
+                              </p>
                             )}
-                          >
-                            {displayStep.content}
-                          </p>
-                        )}
-                      </div>
-                      {diff && (
-                        <OperationControls
-                          proposalId={diff.proposalId}
-                          operationIndex={diff.operationIndex}
-                        />
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
+                            {isModified && item.current && (
+                              <p className="text-muted-foreground line-through text-sm mb-1">
+                                {item.current.content}
+                              </p>
+                            )}
+                            {!isDeleted && (
+                              <p
+                                className={cn(
+                                  isAdded &&
+                                    'text-green-700 dark:text-green-300',
+                                  isModified &&
+                                    'text-yellow-700 dark:text-yellow-300',
+                                )}
+                              >
+                                {displayStep.content}
+                              </p>
+                            )}
+                          </div>
+                          {diff && (
+                            <OperationControls
+                              proposalId={diff.proposalId}
+                              operationIndex={diff.operationIndex}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <p className="text-muted-foreground">
+                  No instructions available yet.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Notes */}
-      {(currentState.notes || proposed.notes || diffMetadata.notes) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Notes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div
-              className={cn(
-                'group relative rounded-md p-2 -mx-2 transition-colors',
-                diffMetadata.notes?.type === 'delete' &&
-                  'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
-                diffMetadata.notes?.type === 'add' &&
-                  'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
-                diffMetadata.notes?.type === 'modify' &&
-                  'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
-              )}
-            >
-              {diffMetadata.notes?.type === 'delete' && currentState.notes && (
-                <p className="text-muted-foreground line-through whitespace-pre-wrap">
-                  {currentState.notes}
-                </p>
-              )}
-              {diffMetadata.notes?.type === 'modify' && currentState.notes && (
-                <p className="text-muted-foreground line-through text-sm mb-1 whitespace-pre-wrap">
-                  {currentState.notes}
-                </p>
-              )}
-              {diffMetadata.notes?.type !== 'delete' && proposed.notes && (
-                <p
+      {showNotes && (
+        <>
+          {currentState.notes || proposed.notes || diffMetadata.notes ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Notes</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div
                   className={cn(
-                    'whitespace-pre-wrap',
+                    'group relative rounded-md p-2 -mx-2 transition-colors',
+                    diffMetadata.notes?.type === 'delete' &&
+                      'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
                     diffMetadata.notes?.type === 'add' &&
-                      'text-green-700 dark:text-green-300',
+                      'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
                     diffMetadata.notes?.type === 'modify' &&
-                      'text-yellow-700 dark:text-yellow-300',
+                      'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
                   )}
                 >
-                  {proposed.notes}
-                </p>
-              )}
-              {!diffMetadata.notes && currentState.notes && (
-                <p className="whitespace-pre-wrap">{currentState.notes}</p>
-              )}
-              {diffMetadata.notes && (
-                <div className="absolute top-2 right-2">
-                  <OperationControls
-                    proposalId={diffMetadata.notes.proposalId}
-                    operationIndex={diffMetadata.notes.operationIndex}
-                  />
+                  {diffMetadata.notes?.type === 'delete' &&
+                    currentState.notes && (
+                      <p className="text-muted-foreground line-through whitespace-pre-wrap">
+                        {currentState.notes}
+                      </p>
+                    )}
+                  {diffMetadata.notes?.type === 'modify' &&
+                    currentState.notes && (
+                      <p className="text-muted-foreground line-through text-sm mb-1 whitespace-pre-wrap">
+                        {currentState.notes}
+                      </p>
+                    )}
+                  {diffMetadata.notes?.type !== 'delete' && (
+                    <p
+                      className={cn(
+                        'whitespace-pre-wrap',
+                        diffMetadata.notes?.type === 'add' &&
+                          'text-green-700 dark:text-green-300',
+                        diffMetadata.notes?.type === 'modify' &&
+                          'text-yellow-700 dark:text-yellow-300',
+                      )}
+                    >
+                      {proposed.notes || (
+                        <span className="text-muted-foreground italic">
+                          (empty)
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  {!diffMetadata.notes && currentState.notes && (
+                    <p className="whitespace-pre-wrap">{currentState.notes}</p>
+                  )}
+                  {diffMetadata.notes && (
+                    <div className="absolute top-2 right-2">
+                      <OperationControls
+                        proposalId={diffMetadata.notes.proposalId}
+                        operationIndex={diffMetadata.notes.operationIndex}
+                      />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <p className="text-muted-foreground">No notes available yet.</p>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Metadata */}
-      {(currentState.metadata ||
-        proposed.metadata ||
-        diffMetadata.metadata.length > 0) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-4">
-              {(['servings', 'prepTime', 'cookTime'] as const).map((field) => {
-                const currentValue = currentState.metadata?.[field];
-                const proposedValue = proposed.metadata?.[field];
-                const diff = metadataDiffMap.get(field);
-                const isDeleted = diff?.type === 'delete';
-                const isAdded = diff?.type === 'add';
-                const isModified = diff?.type === 'modify';
+      {showMetadata && (
+        <>
+          {currentState.metadata ||
+          proposed.metadata ||
+          diffMetadata.metadata.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Details</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-4">
+                  {(['servings', 'prepTime', 'cookTime'] as const).map(
+                    (field) => {
+                      const currentValue = currentState.metadata?.[field];
+                      const proposedValue = proposed.metadata?.[field];
+                      const diff = metadataDiffMap.get(field);
+                      const isDeleted = diff?.type === 'delete';
+                      const isAdded = diff?.type === 'add';
+                      const isModified = diff?.type === 'modify';
 
-                if (currentValue == null && proposedValue == null) {
-                  return null;
-                }
+                      if (currentValue == null && proposedValue == null) {
+                        return null;
+                      }
 
-                const displayValue = proposedValue ?? currentValue;
-                const label =
-                  field === 'prepTime'
-                    ? 'Prep Time'
-                    : field === 'cookTime'
-                      ? 'Cook Time'
-                      : 'Servings';
+                      const displayValue = proposedValue ?? currentValue;
+                      const label =
+                        field === 'prepTime'
+                          ? 'Prep Time'
+                          : field === 'cookTime'
+                            ? 'Cook Time'
+                            : 'Servings';
 
-                return (
-                  <div
-                    key={field}
-                    className={cn(
-                      'group relative rounded-md p-2 -mx-2 transition-colors',
-                      isDeleted &&
-                        'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
-                      isAdded &&
-                        'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
-                      isModified &&
-                        'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
-                    )}
-                  >
-                    <span className="text-sm text-muted-foreground">
-                      {label}:
-                    </span>{' '}
-                    {isDeleted && currentValue != null && (
-                      <span className="text-muted-foreground line-through">
-                        {field === 'prepTime' || field === 'cookTime'
-                          ? `${currentValue} min`
-                          : currentValue}
-                      </span>
-                    )}
-                    {isModified && currentValue != null && (
-                      <span className="text-muted-foreground line-through text-sm">
-                        {field === 'prepTime' || field === 'cookTime'
-                          ? `${currentValue} min`
-                          : currentValue}
-                      </span>
-                    )}
-                    {!isDeleted && displayValue != null && (
-                      <span
-                        className={cn(
-                          'font-medium',
-                          isAdded && 'text-green-700 dark:text-green-300',
-                          isModified && 'text-yellow-700 dark:text-yellow-300',
-                        )}
-                      >
-                        {field === 'prepTime' || field === 'cookTime'
-                          ? `${displayValue} min`
-                          : displayValue}
-                      </span>
-                    )}
-                    {diff && (
-                      <div className="absolute top-2 right-2">
-                        <OperationControls
-                          proposalId={diff.proposalId}
-                          operationIndex={diff.operationIndex}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+                      return (
+                        <div
+                          key={field}
+                          className={cn(
+                            'group relative rounded-md p-2 -mx-2 transition-colors',
+                            isDeleted &&
+                              'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
+                            isAdded &&
+                              'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
+                            isModified &&
+                              'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
+                          )}
+                        >
+                          <span className="text-sm text-muted-foreground">
+                            {label}:
+                          </span>{' '}
+                          {isDeleted && currentValue != null && (
+                            <span className="text-muted-foreground line-through">
+                              {field === 'prepTime' || field === 'cookTime'
+                                ? `${currentValue} min`
+                                : currentValue}
+                            </span>
+                          )}
+                          {isModified && currentValue != null && (
+                            <span className="text-muted-foreground line-through text-sm">
+                              {field === 'prepTime' || field === 'cookTime'
+                                ? `${currentValue} min`
+                                : currentValue}
+                            </span>
+                          )}
+                          {!isDeleted && displayValue != null && (
+                            <span
+                              className={cn(
+                                'font-medium',
+                                isAdded && 'text-green-700 dark:text-green-300',
+                                isModified &&
+                                  'text-yellow-700 dark:text-yellow-300',
+                              )}
+                            >
+                              {field === 'prepTime' || field === 'cookTime'
+                                ? `${displayValue} min`
+                                : displayValue}
+                            </span>
+                          )}
+                          {diff && (
+                            <div className="absolute top-2 right-2">
+                              <OperationControls
+                                proposalId={diff.proposalId}
+                                operationIndex={diff.operationIndex}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <p className="text-muted-foreground">
+                  No details available yet.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Empty state */}
-      {mergedIngredients.length === 0 &&
+      {section === 'all' &&
+        mergedIngredients.length === 0 &&
         mergedSteps.length === 0 &&
         !currentState.notes &&
         !proposed.notes &&

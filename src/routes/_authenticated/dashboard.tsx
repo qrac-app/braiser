@@ -3,7 +3,6 @@ import { Authenticated, useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { PlusIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
-import { authClient } from '~/lib/auth-client';
 import { Button } from '~/components/ui/button';
 import {
   Card,
@@ -25,15 +24,6 @@ function Dashboard() {
   const recipes = useQuery(api.recipes.listRecipes, {});
   const createRecipe = useMutation(api.recipes.createRecipe);
 
-  const handleSignOut = async () => {
-    try {
-      await authClient.signOut();
-      navigate({ to: '/' });
-    } catch (error) {
-      console.error('Sign out failed:', error);
-    }
-  };
-
   const handleCreateRecipe = async () => {
     if (isCreating) return;
     setIsCreating(true);
@@ -54,22 +44,11 @@ function Dashboard() {
     <Authenticated>
       <main className="min-h-screen p-8">
         <div className="max-w-6xl mx-auto">
-          <div className="flex justify-between items-center mb-8">
-            <div>
-              <h1 className="text-5xl font-bold mb-2">braiser</h1>
-              <p className="text-gray-600 dark:text-gray-400">
-                Your AI-powered recipe companion
-              </p>
-            </div>
-            <div className="flex gap-4">
-              <Button onClick={handleCreateRecipe} disabled={isCreating}>
-                <PlusIcon className="mr-2 h-4 w-4" />
-                Create Recipe
-              </Button>
-              <Button variant="outline" onClick={handleSignOut}>
-                Sign out
-              </Button>
-            </div>
+          <div className="flex justify-end items-center mb-8">
+            <Button onClick={handleCreateRecipe} disabled={isCreating}>
+              <PlusIcon className="mr-2 h-4 w-4" />
+              Create Recipe
+            </Button>
           </div>
 
           {recipes === undefined ? (

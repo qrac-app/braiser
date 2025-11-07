@@ -1,0 +1,164 @@
+import { api } from '@convex/_generated/api';
+import { useMutation } from 'convex/react';
+import { ClockIcon, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { Id } from '@convex/_generated/dataModel';
+import type { useQuery } from 'convex/react';
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
+import { Badge } from '~/components/ui/badge';
+import { Button } from '~/components/ui/button';
+import { Input } from '~/components/ui/input';
+
+interface RecipeHeaderProps {
+  recipe: NonNullable<
+    ReturnType<typeof useQuery<typeof api.recipes.getRecipe>>
+  >;
+  recipeId: Id<'recipes'>;
+  showChatButton: boolean;
+  onShowChat: () => void;
+}
+
+export function RecipeHeader({
+  recipe,
+  recipeId,
+  showChatButton,
+  onShowChat,
+}: RecipeHeaderProps) {
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleValue, setTitleValue] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const updateRecipeMetadata = useMutation(api.recipes.updateRecipeMetadata);
+
+  // Sync title value when recipe changes
+  useEffect(() => {
+    if (!isEditingTitle) {
+      setTitleValue(recipe.title);
+    }
+  }, [recipe, isEditingTitle]);
+
+  // Focus input when entering edit mode
+  useEffect(() => {
+    if (isEditingTitle && titleInputRef.current) {
+      titleInputRef.current.focus();
+      titleInputRef.current.select();
+    }
+  }, [isEditingTitle]);
+
+  // Auto-dismiss error after 5 seconds
+  useEffect(() => {
+    if (titleError) {
+      const timer = setTimeout(() => {
+        setTitleError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [titleError]);
+
+  const handleTitleClick = () => {
+    setTitleValue(recipe.title);
+    setIsEditingTitle(true);
+    setTitleError(null); // Clear any previous error when starting to edit
+  };
+
+  const handleTitleSave = async () => {
+    if (!titleValue.trim() || titleValue.trim() === recipe.title) {
+      setIsEditingTitle(false);
+      return;
+    }
+
+    setIsSaving(true);
+    setTitleError(null); // Clear any previous error
+    try {
+      await updateRecipeMetadata({
+        recipeId,
+        title: titleValue.trim(),
+      });
+      setIsEditingTitle(false);
+    } catch (error) {
+      console.error('Failed to update recipe title:', error);
+      // Reset to original title on error
+      setTitleValue(recipe.title);
+      setIsEditingTitle(false);
+      // Set user-facing error message
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error occurred';
+      setTitleError(
+        `Failed to update recipe title. ${errorMessage !== 'Unknown error occurred' ? errorMessage : 'Please try again.'}`,
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleTitleCancel = () => {
+    setTitleValue(recipe.title);
+    setIsEditingTitle(false);
+  };
+
+  const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleTitleSave();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handleTitleCancel();
+    }
+  };
+
+  return (
+    <div className="sticky top-0 z-10 bg-background pb-3 mb-3 shrink-0 -mx-4 px-4">
+      <div className="flex items-center gap-3 mb-2">
+        {isEditingTitle ? (
+          <Input
+            ref={titleInputRef}
+            value={titleValue}
+            onChange={(e) => setTitleValue(e.target.value)}
+            onBlur={handleTitleSave}
+            onKeyDown={handleTitleKeyDown}
+            disabled={isSaving}
+            className="text-4xl font-bold h-auto py-2 px-3 md:text-4xl w-auto min-w-[200px]"
+          />
+        ) : (
+          <h1
+            className="text-4xl font-bold cursor-pointer hover:opacity-80 transition-opacity w-fit"
+            onClick={handleTitleClick}
+            title="Click to edit title"
+          >
+            {recipe.title}
+          </h1>
+        )}
+        {showChatButton && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onShowChat}
+            className="flex items-center gap-2 shrink-0 ml-auto"
+          >
+            <Sparkles className="h-4 w-4" />
+            Recipe Assistant
+          </Button>
+        )}
+      </div>
+      {titleError && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertTitle>Error</AlertTitle>
+          <AlertDescription>{titleError}</AlertDescription>
+        </Alert>
+      )}
+      {recipe.description && (
+        <p className="text-muted-foreground text-lg mb-4">
+          {recipe.description}
+        </p>
+      )}
+      <div className="flex gap-4 items-center text-sm text-muted-foreground">
+        <Badge variant="outline">{recipe.visibility}</Badge>
+        <span className="flex items-center gap-1">
+          <ClockIcon className="h-4 w-4" />
+          Updated {new Date(recipe.updatedAt).toLocaleDateString()}
+        </span>
+      </div>
+    </div>
+  );
+}

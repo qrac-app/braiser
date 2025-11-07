@@ -276,7 +276,21 @@ function applyOperation(
       } = {};
       for (const key of validMetadataFields) {
         if (operation.data[key] !== undefined) {
-          filteredData[key] = operation.data[key];
+          // Convert string values to numbers if needed
+          let value = operation.data[key];
+          if (typeof value === 'string') {
+            // Try to extract number from strings like "10 minutes" or "30"
+            const numMatch = value.match(/(\d+(?:\.\d+)?)/);
+            if (numMatch) {
+              value = parseFloat(numMatch[1]);
+            } else {
+              // If no number found, skip this field
+              continue;
+            }
+          }
+          if (typeof value === 'number' && !isNaN(value)) {
+            filteredData[key] = value;
+          }
         }
       }
       newState.metadata = {
@@ -618,7 +632,21 @@ function mergeProposedState(
           } = {};
           for (const key of validMetadataFields) {
             if (operation.data[key] !== undefined) {
-              filteredData[key] = operation.data[key];
+              // Convert string values to numbers if needed
+              let value = operation.data[key];
+              if (typeof value === 'string') {
+                // Try to extract number from strings like "10 minutes" or "30"
+                const numMatch = value.match(/(\d+(?:\.\d+)?)/);
+                if (numMatch) {
+                  value = parseFloat(numMatch[1]);
+                } else {
+                  // If no number found, skip this field
+                  continue;
+                }
+              }
+              if (typeof value === 'number' && !isNaN(value)) {
+                filteredData[key] = value;
+              }
             }
           }
           mergedState.metadata = {

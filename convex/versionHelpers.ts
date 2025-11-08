@@ -37,10 +37,15 @@ export type RecipeVersionDiff = {
     deleted: Array<{ id: string; content: string; order: number }>;
     reordered: Array<{ id: string; before: number; after: number }>;
   };
-  notes?: {
-    changed: boolean;
-    before?: string;
-    after?: string;
+  notes: {
+    added: Array<{ id: string; content: string; order: number }>;
+    modified: Array<{
+      id: string;
+      before: { content: string; order: number };
+      after: { content: string; order: number };
+    }>;
+    deleted: Array<{ id: string; content: string; order: number }>;
+    reordered: Array<{ id: string; before: number; after: number }>;
   };
   metadata?: {
     changed: boolean;
@@ -62,7 +67,7 @@ export function computeVersionDiff(
       order: number;
     }>;
     steps: Array<{ id: string; content: string; order: number }>;
-    notes?: string;
+    notes?: Array<{ id: string; content: string; order: number }>;
     metadata?: { servings?: number; prepTime?: number; cookTime?: number };
   },
   toVersion: {
@@ -74,13 +79,14 @@ export function computeVersionDiff(
       order: number;
     }>;
     steps: Array<{ id: string; content: string; order: number }>;
-    notes?: string;
+    notes?: Array<{ id: string; content: string; order: number }>;
     metadata?: { servings?: number; prepTime?: number; cookTime?: number };
   },
 ): RecipeVersionDiff {
   const diff: RecipeVersionDiff = {
     ingredients: { added: [], modified: [], deleted: [], reordered: [] },
     steps: { added: [], modified: [], deleted: [], reordered: [] },
+    notes: { added: [], modified: [], deleted: [], reordered: [] },
   };
 
   // Diff ingredients
@@ -172,12 +178,41 @@ export function computeVersionDiff(
   }
 
   // Diff notes
-  if (fromVersion.notes !== toVersion.notes) {
-    diff.notes = {
-      changed: true,
-      before: fromVersion.notes,
-      after: toVersion.notes,
-    };
+  const fromNotes = fromVersion.notes || [];
+  const toNotes = toVersion.notes || [];
+  const fromNotesMap = new Map(fromNotes.map((n) => [n.id, n]));
+  const toNotesMap = new Map(toNotes.map((n) => [n.id, n]));
+
+  // Find added and modified
+  for (const toNote of toNotes) {
+    const fromNote = fromNotesMap.get(toNote.id);
+    if (!fromNote) {
+      diff.notes.added.push(toNote);
+    } else {
+      // Check if modified
+      if (fromNote.content !== toNote.content) {
+        diff.notes.modified.push({
+          id: toNote.id,
+          before: { content: fromNote.content, order: fromNote.order },
+          after: { content: toNote.content, order: toNote.order },
+        });
+      }
+      // Check if reordered
+      if (fromNote.order !== toNote.order) {
+        diff.notes.reordered.push({
+          id: toNote.id,
+          before: fromNote.order,
+          after: toNote.order,
+        });
+      }
+    }
+  }
+
+  // Find deleted
+  for (const fromNote of fromNotes) {
+    if (!toNotesMap.has(fromNote.id)) {
+      diff.notes.deleted.push(fromNote);
+    }
   }
 
   // Diff metadata
@@ -283,13 +318,42 @@ export const getVersionDiff = query({
         }),
       ),
     }),
-    notes: v.optional(
-      v.object({
-        changed: v.boolean(),
-        before: v.optional(v.string()),
-        after: v.optional(v.string()),
-      }),
-    ),
+    notes: v.object({
+      added: v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+      modified: v.array(
+        v.object({
+          id: v.string(),
+          before: v.object({
+            content: v.string(),
+            order: v.number(),
+          }),
+          after: v.object({
+            content: v.string(),
+            order: v.number(),
+          }),
+        }),
+      ),
+      deleted: v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+      reordered: v.array(
+        v.object({
+          id: v.string(),
+          before: v.number(),
+          after: v.number(),
+        }),
+      ),
+    }),
     metadata: v.optional(
       v.object({
         changed: v.boolean(),
@@ -341,10 +405,12 @@ export function detectConflicts(
   currentVersion: {
     ingredients: Array<{ id: string }>;
     steps: Array<{ id: string }>;
+    notes?: Array<{ id: string }>;
   },
   expectedParentVersion: {
     ingredients: Array<{ id: string }>;
     steps: Array<{ id: string }>;
+    notes?: Array<{ id: string }>;
   },
 ): { hasConflicts: boolean; conflicts: Array<string> } {
   const conflicts: Array<string> = [];
@@ -376,6 +442,19 @@ export function detectConflicts(
         if (!existsInCurrent && existsInExpected) {
           conflicts.push(
             `Step ${operation.targetId} was deleted in current version`,
+          );
+        }
+      } else if (operation.target === 'note' && operation.targetId) {
+        const existsInCurrent = (currentVersion.notes || []).some(
+          (n) => n.id === operation.targetId,
+        );
+        const existsInExpected = (expectedParentVersion.notes || []).some(
+          (n) => n.id === operation.targetId,
+        );
+
+        if (!existsInCurrent && existsInExpected) {
+          conflicts.push(
+            `Note ${operation.targetId} was deleted in current version`,
           );
         }
       }
@@ -420,8 +499,17 @@ export function generateDiffSummary(diff: RecipeVersionDiff): string {
     parts.push(`Reordered ${diff.steps.reordered.length} step(s)`);
   }
 
-  if (diff.notes?.changed) {
-    parts.push('Updated notes');
+  if (diff.notes.added.length > 0) {
+    parts.push(`Added ${diff.notes.added.length} note(s)`);
+  }
+  if (diff.notes.modified.length > 0) {
+    parts.push(`Modified ${diff.notes.modified.length} note(s)`);
+  }
+  if (diff.notes.deleted.length > 0) {
+    parts.push(`Deleted ${diff.notes.deleted.length} note(s)`);
+  }
+  if (diff.notes.reordered.length > 0) {
+    parts.push(`Reordered ${diff.notes.reordered.length} note(s)`);
   }
 
   if (diff.metadata?.changed) {

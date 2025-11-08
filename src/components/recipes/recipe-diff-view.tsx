@@ -41,6 +41,7 @@ export function RecipeDiffView({
     diffMetadata.ingredients.map((d) => [d.itemId, d]),
   );
   const stepDiffMap = new Map(diffMetadata.steps.map((d) => [d.itemId, d]));
+  const noteDiffMap = new Map(diffMetadata.notes.map((d) => [d.itemId, d]));
   const metadataDiffMap = new Map(
     diffMetadata.metadata.map((d) => [d.field, d]),
   );
@@ -104,10 +105,41 @@ export function RecipeDiffView({
       return orderA - orderB;
     });
 
+  // Merge notes similarly
+  const allNoteIds = new Set<string>();
+  (currentState.notes || []).forEach((note) => allNoteIds.add(note.id));
+  (proposed.notes || []).forEach((note) => allNoteIds.add(note.id));
+
+  const mergedNotes = Array.from(allNoteIds)
+    .map((id) => {
+      const current = (currentState.notes || []).find((note) => note.id === id);
+      const proposedNote = (proposed.notes || []).find(
+        (note) => note.id === id,
+      );
+      const diff = noteDiffMap.get(id);
+
+      if (diff?.type === 'delete') {
+        return { ...current!, diff, proposed: null };
+      }
+      if (diff?.type === 'add') {
+        return { current: null, diff, proposed: proposedNote! };
+      }
+      if (diff?.type === 'modify') {
+        return { current, diff, proposed: proposedNote! };
+      }
+      return { current, diff: null, proposed: proposedNote || current };
+    })
+    .filter((item) => item.current || item.proposed)
+    .sort((a, b) => {
+      const orderA = a.proposed?.order ?? a.current?.order ?? 0;
+      const orderB = b.proposed?.order ?? b.current?.order ?? 0;
+      return orderA - orderB;
+    });
+
   const hasPendingChanges =
     diffMetadata.ingredients.length > 0 ||
     diffMetadata.steps.length > 0 ||
-    diffMetadata.notes !== undefined ||
+    diffMetadata.notes.length > 0 ||
     diffMetadata.metadata.length > 0;
 
   const showIngredients = section === 'all' || section === 'ingredients';
@@ -307,64 +339,73 @@ export function RecipeDiffView({
       {/* Notes */}
       {showNotes && (
         <>
-          {currentState.notes || proposed.notes || diffMetadata.notes ? (
+          {mergedNotes.length > 0 || hasPendingChanges ? (
             <Card>
               <CardHeader>
                 <CardTitle>Notes</CardTitle>
               </CardHeader>
               <CardContent>
-                <div
-                  className={cn(
-                    'group relative rounded-md p-2 -mx-2 transition-colors',
-                    diffMetadata.notes?.type === 'delete' &&
-                      'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
-                    diffMetadata.notes?.type === 'add' &&
-                      'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
-                    diffMetadata.notes?.type === 'modify' &&
-                      'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
-                  )}
-                >
-                  {diffMetadata.notes?.type === 'delete' &&
-                    currentState.notes && (
-                      <p className="text-muted-foreground line-through whitespace-pre-wrap">
-                        {currentState.notes}
-                      </p>
-                    )}
-                  {diffMetadata.notes?.type === 'modify' &&
-                    currentState.notes && (
-                      <p className="text-muted-foreground line-through text-sm mb-1 whitespace-pre-wrap">
-                        {currentState.notes}
-                      </p>
-                    )}
-                  {diffMetadata.notes?.type !== 'delete' && (
-                    <p
-                      className={cn(
-                        'whitespace-pre-wrap',
-                        diffMetadata.notes?.type === 'add' &&
-                          'text-green-700 dark:text-green-300',
-                        diffMetadata.notes?.type === 'modify' &&
-                          'text-yellow-700 dark:text-yellow-300',
-                      )}
-                    >
-                      {proposed.notes || (
-                        <span className="text-muted-foreground italic">
-                          (empty)
-                        </span>
-                      )}
-                    </p>
-                  )}
-                  {!diffMetadata.notes && currentState.notes && (
-                    <p className="whitespace-pre-wrap">{currentState.notes}</p>
-                  )}
-                  {diffMetadata.notes && (
-                    <div className="absolute top-2 right-2">
-                      <OperationControls
-                        proposalId={diffMetadata.notes.proposalId}
-                        operationIndex={diffMetadata.notes.operationIndex}
-                      />
-                    </div>
-                  )}
-                </div>
+                {mergedNotes.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No notes</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {mergedNotes.map((item) => {
+                      const diff = item.diff;
+                      const isDeleted = diff?.type === 'delete';
+                      const isAdded = diff?.type === 'add';
+                      const isModified = diff?.type === 'modify';
+
+                      const displayNote = item.proposed || item.current!;
+
+                      return (
+                        <li
+                          key={displayNote.id}
+                          className={cn(
+                            'group flex items-start gap-2 rounded-md p-2 -mx-2 transition-colors',
+                            isDeleted &&
+                              'bg-red-50 dark:bg-red-950/30 border-l-4 border-red-500',
+                            isAdded &&
+                              'bg-green-50 dark:bg-green-950/30 border-l-4 border-green-500',
+                            isModified &&
+                              'bg-yellow-50 dark:bg-yellow-950/30 border-l-4 border-yellow-500',
+                          )}
+                        >
+                          <div className="flex-1">
+                            {isDeleted && item.current && (
+                              <p className="text-muted-foreground line-through whitespace-pre-wrap">
+                                {item.current.content}
+                              </p>
+                            )}
+                            {isModified && item.current && (
+                              <p className="text-muted-foreground line-through text-sm mb-1 whitespace-pre-wrap">
+                                {item.current.content}
+                              </p>
+                            )}
+                            {!isDeleted && (
+                              <p
+                                className={cn(
+                                  'whitespace-pre-wrap',
+                                  isAdded &&
+                                    'text-green-700 dark:text-green-300',
+                                  isModified &&
+                                    'text-yellow-700 dark:text-yellow-300',
+                                )}
+                              >
+                                {displayNote.content}
+                              </p>
+                            )}
+                          </div>
+                          {diff && (
+                            <OperationControls
+                              proposalId={diff.proposalId}
+                              operationIndex={diff.operationIndex}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </CardContent>
             </Card>
           ) : (

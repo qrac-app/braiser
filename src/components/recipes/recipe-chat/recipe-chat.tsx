@@ -1,5 +1,7 @@
 'use client';
 
+import { useQuery } from 'convex/react';
+import { api } from '@convex/_generated/api';
 import {
   useRecipeChatMessages,
   useRecipeChatProposals,
@@ -41,6 +43,11 @@ export function RecipeChat({
     handleRejectAll,
   } = useRecipeChatProposals(recipeId);
 
+  // Get recipe to access sourceUrl for displaying scrape messages
+  const recipe = useQuery(api.recipes.getRecipe, {
+    recipeId,
+  });
+
   const handleClear = () => {
     // Placeholder - will clear conversation history
     console.log('Clear conversation history');
@@ -49,7 +56,7 @@ export function RecipeChat({
   // Map proposal section keys to actual tab IDs
   const sectionToTabMap: Record<string, string> = {
     steps: 'instructions',
-    metadata: 'summary',
+    metadata: 'about',
   };
 
   const handleSectionClick = (section: string) => {
@@ -66,13 +73,18 @@ export function RecipeChat({
         !isVisible && 'opacity-0',
       )}
     >
-      <RecipeChatHeader onHide={onHide} onClear={handleClear} />
+      <RecipeChatHeader
+        recipeId={recipeId}
+        onHide={onHide}
+        onClear={handleClear}
+      />
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <RecipeChatMessages
           messages={displayMessages}
           isSubmitting={isSubmitting}
           shouldShowLoadingIndicator={shouldShowLoadingIndicator}
+          sourceUrl={recipe?.sourceUrl}
         />
 
         {pendingProposals &&

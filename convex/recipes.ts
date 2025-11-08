@@ -141,7 +141,15 @@ export const createRecipe = mutation({
         order: v.number(),
       }),
     ),
-    notes: v.optional(v.string()),
+    notes: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+    ),
     metadata: v.optional(
       v.object({
         servings: v.optional(v.number()),
@@ -161,7 +169,9 @@ export const createRecipe = mutation({
     const userId = await getAuthenticatedUserId(ctx);
     const now = Date.now();
 
-    // Split metadata into recipe metadata and version metadata
+    // Split metadata into recipe-level and version-level metadata
+    // Recipe-level metadata (non-versioned): tags, cuisine, difficulty - stored on recipes table
+    // Version-level metadata (versioned): servings, prepTime, cookTime - stored on recipeVersions table
     const recipeMetadata = args.metadata
       ? {
           tags: args.metadata.tags,
@@ -243,6 +253,7 @@ export const getRecipe = query({
           difficulty: v.optional(v.string()),
         }),
       ),
+      sourceUrl: v.optional(v.string()),
     }),
     v.null(),
   ),
@@ -293,7 +304,15 @@ export const getCurrentVersion = query({
           order: v.number(),
         }),
       ),
-      notes: v.optional(v.string()),
+      notes: v.optional(
+        v.array(
+          v.object({
+            id: v.string(),
+            content: v.string(),
+            order: v.number(),
+          }),
+        ),
+      ),
       metadata: v.optional(
         v.object({
           servings: v.optional(v.number()),
@@ -317,7 +336,10 @@ export const getCurrentVersion = query({
       return null;
     }
 
-    return await ctx.db.get(recipe.currentVersionId);
+    const result: Doc<'recipeVersions'> | null = await ctx.db.get(
+      recipe.currentVersionId,
+    );
+    return result;
   },
 });
 
@@ -406,7 +428,15 @@ export const getVersion = query({
           order: v.number(),
         }),
       ),
-      notes: v.optional(v.string()),
+      notes: v.optional(
+        v.array(
+          v.object({
+            id: v.string(),
+            content: v.string(),
+            order: v.number(),
+          }),
+        ),
+      ),
       metadata: v.optional(
         v.object({
           servings: v.optional(v.number()),
@@ -600,7 +630,12 @@ export const searchRecipes = query({
 });
 
 /**
- * Update recipe metadata (non-versioned fields)
+ * Update recipe-level metadata (non-versioned fields)
+ *
+ * This mutation updates recipe-level metadata: tags, cuisine, difficulty.
+ * These fields are stored on the recipes table and do not change with versions.
+ *
+ * For version-level metadata (servings, prepTime, cookTime), use proposals instead.
  */
 export const updateRecipeMetadata = mutation({
   args: {
@@ -617,6 +652,7 @@ export const updateRecipeMetadata = mutation({
         difficulty: v.optional(v.string()),
       }),
     ),
+    sourceUrl: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -638,6 +674,9 @@ export const updateRecipeMetadata = mutation({
     }
     if (args.metadata !== undefined) {
       updates.metadata = args.metadata;
+    }
+    if (args.sourceUrl !== undefined) {
+      updates.sourceUrl = args.sourceUrl;
     }
 
     await ctx.db.patch(args.recipeId, updates);

@@ -195,24 +195,24 @@ export function useRecipeChatProposals(recipeId: Id<'recipes'>) {
     status: 'pending',
   });
 
-  // Calculate proposal counts by section
+  // Calculate proposal counts by section based on actual operations
   const proposalCounts = useMemo(
     () => ({
       ingredients:
-        pendingProposals?.filter(
-          (p) => p.category === 'ingredient' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'ingredient'),
         ).length ?? 0,
       steps:
-        pendingProposals?.filter(
-          (p) => p.category === 'step' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'step'),
         ).length ?? 0,
       metadata:
-        pendingProposals?.filter(
-          (p) => p.category === 'metadata' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'metadata'),
         ).length ?? 0,
       notes:
-        pendingProposals?.filter(
-          (p) => p.category === 'note' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'note'),
         ).length ?? 0,
     }),
     [pendingProposals],

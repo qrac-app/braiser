@@ -12,12 +12,14 @@ interface RecipeChatMessagesProps {
   messages: Array<RecipeChatMessage>;
   isSubmitting: boolean;
   shouldShowLoadingIndicator: boolean;
+  sourceUrl?: string;
 }
 
 export function RecipeChatMessages({
   messages,
   isSubmitting,
   shouldShowLoadingIndicator,
+  sourceUrl,
 }: RecipeChatMessagesProps) {
   return (
     <Conversation className="flex-1">
@@ -32,17 +34,34 @@ export function RecipeChatMessages({
             {messages
               .filter((message) => message.role !== 'system')
               .map((message, index) => {
-                // Filter out recipeId system notes from user messages
+                // Filter out recipeId system notes and scraped content from user messages
                 let displayText = message.text || '';
-                if (
-                  message.role === 'user' &&
-                  displayText.includes('[Recipe ID:')
-                ) {
-                  const recipeIdMatch = displayText.match(
-                    /\[Recipe ID: [^\]]+\]\n\n/,
-                  );
-                  if (recipeIdMatch) {
-                    displayText = displayText.replace(recipeIdMatch[0], '');
+                if (message.role === 'user') {
+                  // Check if this is a scrape message (contains scraped content markers)
+                  if (
+                    displayText.includes('[SCRAPED CONTENT') ||
+                    displayText.includes('SCRAPED CONTENT - DO NOT DISPLAY')
+                  ) {
+                    // Replace entire message with simple scrape message
+                    // Format URL as markdown link for proper styling and visibility
+                    displayText = sourceUrl
+                      ? `Generated recipe from content scraped at [${sourceUrl}](${sourceUrl})`
+                      : 'Generated recipe from scraped content';
+                  } else {
+                    // Remove Recipe ID prefix if present
+                    if (displayText.includes('[Recipe ID:')) {
+                      const recipeIdMatch = displayText.match(
+                        /\[Recipe ID: [^\]]+\]\n\n/,
+                      );
+                      if (recipeIdMatch) {
+                        displayText = displayText.replace(recipeIdMatch[0], '');
+                      }
+                    }
+                    // Remove any remaining scraped content markers
+                    displayText = displayText.replace(
+                      /\[SCRAPED CONTENT[^\]]*\][\s\S]*?\[END SCRAPED CONTENT\]/g,
+                      '',
+                    );
                   }
                 }
 
@@ -62,13 +81,33 @@ export function RecipeChatMessages({
                   }
                 }
 
+                // Ensure URLs in assistant messages are formatted as markdown links for visibility
+                // This helps with URLs that might not be auto-detected or styled properly
+                if (message.role === 'assistant' && displayText) {
+                  // Match URLs that aren't already markdown links
+                  const urlRegex = /(https?:\/\/[^\s)]+)/g;
+                  displayText = displayText.replace(urlRegex, (url) => {
+                    // Check if it's already a markdown link
+                    if (
+                      displayText.includes(`[${url}](${url})`) ||
+                      displayText.includes(`(${url})`)
+                    ) {
+                      return url;
+                    }
+                    // Format as markdown link
+                    return `[${url}](${url})`;
+                  });
+                }
+
                 return (
                   <Message
                     key={message.id || `msg-${index}`}
                     from={message.role === 'user' ? 'user' : 'assistant'}
                   >
                     <MessageContent>
-                      <Response>{displayText}</Response>
+                      <Response className="[&_a]:text-blue-500 [&_a]:underline [&_a:hover]:text-blue-600 dark:[&_a]:text-blue-400 dark:[&_a:hover]:text-blue-300">
+                        {displayText}
+                      </Response>
                     </MessageContent>
                   </Message>
                 );

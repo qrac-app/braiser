@@ -57,7 +57,7 @@ export function RecipeChatProposals({
             className="cursor-pointer hover:bg-primary/20"
             onClick={() => onSectionClick('metadata')}
           >
-            Metadata ({proposalCounts.metadata})
+            About ({proposalCounts.metadata})
           </Badge>
         )}
         {proposalCounts.notes > 0 && (

@@ -25,7 +25,7 @@ export const Route = createFileRoute('/_authenticated/recipes/$recipeId/')({
 function RecipeDetail() {
   const { recipeId } = Route.useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('summary');
+  const [activeTab, setActiveTab] = useState('about');
   const [isChatVisible, setIsChatVisible] = useState(true);
   const [showChatButton, setShowChatButton] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -42,18 +42,22 @@ function RecipeDetail() {
     status: 'pending',
   });
 
-  // Determine which tabs have pending proposals
+  // Determine which tabs have pending proposals based on actual operations
   const hasIngredientProposals =
-    pendingProposals?.some(
-      (p) => p.category === 'ingredient' || p.category === 'mixed',
+    pendingProposals?.some((p) =>
+      p.operations.some((op) => op.target === 'ingredient'),
     ) ?? false;
   const hasStepProposals =
-    pendingProposals?.some(
-      (p) => p.category === 'step' || p.category === 'mixed',
+    pendingProposals?.some((p) =>
+      p.operations.some((op) => op.target === 'step'),
     ) ?? false;
   const hasNoteProposals =
-    pendingProposals?.some(
-      (p) => p.category === 'note' || p.category === 'mixed',
+    pendingProposals?.some((p) =>
+      p.operations.some((op) => op.target === 'note'),
+    ) ?? false;
+  const hasMetadataProposals =
+    pendingProposals?.some((p) =>
+      p.operations.some((op) => op.target === 'metadata'),
     ) ?? false;
 
   // Handle chat visibility changes with animation
@@ -135,7 +139,18 @@ function RecipeDetail() {
                 className="flex-1 flex flex-col min-h-0"
               >
                 <TabsList className="shrink-0 mb-4">
-                  <TabsTrigger value="summary">About</TabsTrigger>
+                  <TabsTrigger
+                    value="about"
+                    className={cn(
+                      hasMetadataProposals &&
+                        'relative border-primary/50 bg-primary/5',
+                    )}
+                  >
+                    About
+                    {hasMetadataProposals && (
+                      <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                    )}
+                  </TabsTrigger>
                   <TabsTrigger
                     value="ingredients"
                     className={cn(
@@ -179,7 +194,7 @@ function RecipeDetail() {
 
                 {/* Tab Content - Each tab scrolls independently */}
                 <TabsContent
-                  value="summary"
+                  value="about"
                   className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
                 >
                   <RecipeAboutTab

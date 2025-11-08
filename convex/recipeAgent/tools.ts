@@ -1,6 +1,7 @@
 import { createTool } from '@convex-dev/agent';
 import { google } from '@ai-sdk/google';
 import { generateObject } from 'ai';
+import Firecrawl from '@mendable/firecrawl-js';
 import { z } from 'zod';
 import { api, internal } from '../_generated/api';
 import {
@@ -8,6 +9,7 @@ import {
   NoteDataSchema,
   StepDataSchema,
   VersionMetadataDataSchema,
+  extractedRecipeSchema,
   recipeCreationPlanSchema,
 } from './schemas';
 import type { Id } from '../_generated/dataModel';
@@ -69,9 +71,13 @@ DATA FORMAT REQUIREMENTS:
   ✗ Wrong: {servings: "4", prepTime: "15 minutes", cookTime: "30 min"}
 - For ingredients/steps/notes: position goes in the "position" field (100, 200, 300, etc.), NOT inside the data object
 - For metadata: NO position field needed (metadata is not ordered)
-- For ingredients: data = {id: "ing-{index}-{timestamp}", name: string, amount?: string, unit?: string}
-- For steps: data = {id: "step-{index}-{timestamp}", content: string}
-- For notes: data = {id: "note-{index}-{timestamp}", content: string}
+- For ingredients: data = {id: "ing-{index}-{timestamp}", name: string (REQUIRED, non-empty), amount?: string, unit?: string}
+  ✓ Correct: {id: "ing-0-123456", name: "Flour", amount: "2", unit: "cups"}
+  ✗ Wrong: {id: "ing-0-123456", amount: "2", unit: "cups"} (missing name)
+- For steps: data = {id: "step-{index}-{timestamp}", content: string (REQUIRED, non-empty)}
+  ✓ Correct: {id: "step-0-123456", content: "Mix ingredients together"}
+  ✗ Wrong: {id: "step-0-123456"} (missing content)
+- For notes: data = {id: "note-{index}-{timestamp}", content: string (REQUIRED, non-empty)}
 - For metadata: data = {servings?: number, prepTime?: number, cookTime?: number} (all numbers, not strings)
 - When MODIFYING (not adding): DO NOT include position unless explicitly reordering
 
@@ -175,6 +181,53 @@ EXAMPLES:
             `Add operation for ${op.target} must include position/order field`,
           );
         }
+        // Validate required fields for each target type
+        if (op.target === 'ingredient') {
+          if (
+            !op.data.name ||
+            typeof op.data.name !== 'string' ||
+            op.data.name.trim().length === 0
+          ) {
+            throw new Error(
+              `Add ingredient operation must include a non-empty name field in data. Got: ${JSON.stringify(op.data)}`,
+            );
+          }
+          if (!op.data.id || typeof op.data.id !== 'string') {
+            throw new Error(
+              `Add ingredient operation must include an id field in data. Got: ${JSON.stringify(op.data)}`,
+            );
+          }
+        } else if (op.target === 'step') {
+          if (
+            !op.data.content ||
+            typeof op.data.content !== 'string' ||
+            op.data.content.trim().length === 0
+          ) {
+            throw new Error(
+              `Add step operation must include a non-empty content field in data. Got: ${JSON.stringify(op.data)}`,
+            );
+          }
+          if (!op.data.id || typeof op.data.id !== 'string') {
+            throw new Error(
+              `Add step operation must include an id field in data. Got: ${JSON.stringify(op.data)}`,
+            );
+          }
+        } else if (op.target === 'note') {
+          if (
+            !op.data.content ||
+            typeof op.data.content !== 'string' ||
+            op.data.content.trim().length === 0
+          ) {
+            throw new Error(
+              `Add note operation must include a non-empty content field in data. Got: ${JSON.stringify(op.data)}`,
+            );
+          }
+          if (!op.data.id || typeof op.data.id !== 'string') {
+            throw new Error(
+              `Add note operation must include an id field in data. Got: ${JSON.stringify(op.data)}`,
+            );
+          }
+        }
       } else if (op.type === 'modify') {
         if (!op.data) {
           throw new Error(
@@ -210,7 +263,12 @@ EXAMPLES:
       },
     );
 
-    return { proposalId };
+    // Return explicit success message so agent can verify the tool succeeded
+    return {
+      success: true,
+      proposalId: proposalId,
+      message: `Successfully created proposal with ${args.operations.length} operations`,
+    };
   },
 });
 
@@ -477,5 +535,374 @@ Generate a complete, standard recipe for this dish. The description is REQUIRED 
       ingredientsCount: plan.ingredients.length,
       stepsCount: plan.steps.length,
     };
+  },
+});
+
+// Agent tool: Create recipe from URL
+export const createRecipeFromUrlTool = createTool({
+  description: `Create a recipe from a URL by scraping the page, extracting recipe data, and creating proposals automatically.
+
+WHEN TO USE:
+- When users provide URLs in their messages (e.g., "Make a recipe from https://example.com/recipe" or just pastes a URL)
+- This tool handles the entire workflow: scraping, parsing, and creating proposals
+- Works for any recipe website - the tool automatically extracts ingredients, steps, metadata, title, and description
+
+RETURNS:
+- Success status with details about what was created (proposalId, title, ingredients count, steps count)
+- Error message if scraping or extraction fails
+
+This tool automatically:
+1. Scrapes the URL content
+2. Extracts recipe data using structured parsing
+3. Checks if recipe is empty or has existing content
+4. Creates proposals with all extracted data
+5. Updates recipe title and description
+
+You do not need to call scrapeUrl, getCurrentRecipe, createProposal, updateRecipeTitle, or updateRecipeDescriptionAndMetadata separately - this tool handles everything.`,
+  args: z.object({
+    recipeId: z
+      .string()
+      .describe(
+        'The ID of the recipe to create/update (provided in conversation context)',
+      ),
+    url: z
+      .string()
+      .describe('The URL to scrape. Must be a valid HTTP/HTTPS URL.'),
+  }) as any,
+  handler: async (
+    ctx,
+    args: { recipeId: string; url: string },
+  ): Promise<any> => {
+    // Get threadId from context (provided automatically by Convex Agent)
+    if (!ctx.threadId) {
+      throw new Error('threadId is required but not available in context');
+    }
+
+    try {
+      // Step 1: Validate URL format
+      try {
+        new URL(args.url);
+      } catch {
+        return {
+          success: false,
+          error:
+            'Invalid URL format. Please provide a valid HTTP or HTTPS URL.',
+        };
+      }
+
+      // Step 2: Scrape the URL (reuse logic from scrapeUrlTool)
+      const apiKey = process.env.FIRECRAWL_API_KEY;
+      if (!apiKey) {
+        return {
+          success: false,
+          error: 'URL scraping is not configured. Please contact support.',
+        };
+      }
+
+      const firecrawl = new Firecrawl({ apiKey });
+
+      let scrapeResult;
+      try {
+        scrapeResult = await firecrawl.scrapeUrl(args.url, {
+          formats: ['markdown'],
+        });
+      } catch (error) {
+        console.error('Error scraping URL:', error);
+        return {
+          success: false,
+          error:
+            'Failed to scrape content from URL. The page may be inaccessible or the URL may be invalid.',
+        };
+      }
+
+      // Check if the response has markdown content
+      if (!('markdown' in scrapeResult)) {
+        return {
+          success: false,
+          error:
+            'No content found at this URL. The page may be empty or inaccessible.',
+        };
+      }
+
+      const markdownContent = scrapeResult.markdown;
+      if (!markdownContent || markdownContent.trim().length === 0) {
+        return {
+          success: false,
+          error:
+            'The scraped content is empty. The page may not have readable content.',
+        };
+      }
+
+      // Truncate content to avoid token limits
+      const maxContentLength = 15000;
+      const truncatedContent =
+        markdownContent.length > maxContentLength
+          ? markdownContent.substring(0, maxContentLength) +
+            '\n\n[... content truncated ...]'
+          : markdownContent;
+
+      // Step 3: Use structured output to extract recipe data
+      const model = google('gemini-2.0-flash-lite');
+      let extractedRecipe;
+      try {
+        const extractionResult = await generateObject({
+          model,
+          schema: extractedRecipeSchema,
+          prompt: `Extract recipe information from this scraped web page content. Parse the markdown and identify:
+- Recipe title (look for headings, title tags, or infer from content)
+- Recipe description (look for description, summary, or first paragraph)
+- ALL ingredients with names, amounts, and units
+- ALL step-by-step cooking instructions
+- Metadata: servings, prep time, cook time (as numbers, not strings)
+- Recipe-level metadata: tags, cuisine, difficulty (as strings)
+
+Scraped content:
+${truncatedContent}
+
+Extract all recipe information and structure it according to the schema.`,
+        });
+        extractedRecipe = extractionResult.object;
+      } catch (error) {
+        console.error('Error extracting recipe from content:', error);
+        return {
+          success: false,
+          error:
+            'Failed to extract recipe information from the scraped content. The page may not contain a recipe.',
+        };
+      }
+
+      // Validate that we have essential recipe data
+      if (extractedRecipe.ingredients.length === 0) {
+        return {
+          success: false,
+          error:
+            'No ingredients found in the scraped content. This may not be a recipe page.',
+        };
+      }
+
+      if (extractedRecipe.steps.length === 0) {
+        return {
+          success: false,
+          error:
+            'No cooking steps found in the scraped content. This may not be a recipe page.',
+        };
+      }
+
+      // Step 4: Check current recipe state (we always create proposals, regardless of whether recipe is empty)
+      await Promise.all([
+        // @ts-ignore - TypeScript limitation with deep Convex generic types
+        ctx.runQuery(api.recipes.getRecipe, {
+          recipeId: args.recipeId as Id<'recipes'>,
+        }),
+        // @ts-ignore - TypeScript limitation with deep Convex generic types
+        ctx.runQuery(api.recipes.getCurrentVersion, {
+          recipeId: args.recipeId as Id<'recipes'>,
+        }),
+      ]);
+
+      // Step 5: Convert extracted data to proposal operations
+      const timestamp = Date.now();
+      const operations: Array<{
+        type: 'add';
+        target: 'ingredient' | 'step' | 'metadata';
+        position?: number;
+        data: any;
+      }> = [];
+
+      // Add ingredients
+      extractedRecipe.ingredients.forEach((ing, index) => {
+        operations.push({
+          type: 'add',
+          target: 'ingredient',
+          position: (index + 1) * 100,
+          data: {
+            id: `ing-${index}-${timestamp}`,
+            name: ing.name,
+            amount: ing.amount,
+            unit: ing.unit,
+          },
+        });
+      });
+
+      // Add steps
+      extractedRecipe.steps.forEach((step, index) => {
+        operations.push({
+          type: 'add',
+          target: 'step',
+          position: (index + 1) * 100,
+          data: {
+            id: `step-${index}-${timestamp}`,
+            content: step,
+          },
+        });
+      });
+
+      // Add version metadata if available
+      if (extractedRecipe.versionMetadata) {
+        operations.push({
+          type: 'add',
+          target: 'metadata',
+          data: extractedRecipe.versionMetadata,
+        });
+      }
+
+      // Step 6: Create proposal
+      const proposalId: any = await ctx.runMutation(
+        // @ts-ignore - TypeScript limitation with deep Convex generic types
+        internal.proposals.createProposalForAgent,
+        {
+          recipeId: args.recipeId as Id<'recipes'>,
+          threadId: ctx.threadId,
+          agentMessageId: ctx.messageId,
+          category: 'mixed',
+          operations,
+          description: `Extracted recipe from URL: ${args.url}`,
+        },
+      );
+
+      // Step 7: Update title, description, and recipe-level metadata atomically
+      await ctx.runMutation(
+        // @ts-ignore - TypeScript limitation with deep Convex generic types
+        api.recipes.updateRecipeMetadata,
+        {
+          recipeId: args.recipeId as Id<'recipes'>,
+          title: extractedRecipe.title,
+          description: extractedRecipe.description,
+          metadata: extractedRecipe.recipeMetadata,
+        },
+      );
+
+      return {
+        success: true,
+        proposalId,
+        title: extractedRecipe.title,
+        description: extractedRecipe.description,
+        ingredientsCount: extractedRecipe.ingredients.length,
+        stepsCount: extractedRecipe.steps.length,
+        message: `Successfully created recipe from URL with ${extractedRecipe.ingredients.length} ingredients and ${extractedRecipe.steps.length} steps`,
+      };
+    } catch (error) {
+      console.error('Unexpected error in createRecipeFromUrlTool:', error);
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred while creating recipe from URL.',
+      };
+    }
+  },
+});
+
+// Agent tool: Scrape URL content
+export const scrapeUrlTool = createTool({
+  description: `Scrape content from a web URL and return it as markdown. This tool can scrape any type of web page content including recipes, cooking techniques, blog posts, articles, etc.
+
+WHEN TO USE:
+- When the user provides a URL in their message (e.g., "Make a recipe from https://example.com/recipe" or just pastes a URL)
+- When you need to read content from a web page to help with recipe creation or modification
+- Works for any type of content - recipes, cooking techniques, ingredient information, etc.
+
+CRITICAL: If the scraped content contains a complete recipe (ingredients and cooking steps):
+- You MUST extract all ingredients, steps, metadata, title, and description from the content
+- You MUST use createProposal (or createCompleteRecipe for empty recipes) to create proposals
+- You MUST use updateRecipeTitle to set the recipe title (extract from content or infer from recipe name)
+- You MUST use updateRecipeDescriptionAndMetadata to set the description (extract from content or create a brief description)
+- DO NOT just describe the recipe in your response - the user expects to see proposals they can accept
+- Parse the markdown content carefully to extract: recipe title, description, ingredient names, amounts, units, step-by-step instructions, servings, prep time, cook time, etc.
+
+RETURNS:
+- Markdown content from the scraped page (truncated to ~15000 characters if longer)
+- Error message if scraping fails (e.g., invalid URL, page not accessible, etc.)
+
+After scraping, examine the content and create proposals if it's a recipe.`,
+  args: z.object({
+    url: z
+      .string()
+      .describe('The URL to scrape. Must be a valid HTTP/HTTPS URL.'),
+  }) as any,
+  handler: async (_ctx, args: { url: string }): Promise<any> => {
+    try {
+      // Validate URL format
+      try {
+        new URL(args.url);
+      } catch {
+        return {
+          success: false,
+          error:
+            'Invalid URL format. Please provide a valid HTTP or HTTPS URL.',
+        };
+      }
+
+      // Get Firecrawl API key from environment
+      const apiKey = process.env.FIRECRAWL_API_KEY;
+      if (!apiKey) {
+        return {
+          success: false,
+          error: 'URL scraping is not configured. Please contact support.',
+        };
+      }
+
+      // Initialize Firecrawl
+      const firecrawl = new Firecrawl({ apiKey });
+
+      // Scrape the URL
+      let scrapeResult;
+      try {
+        scrapeResult = await firecrawl.scrapeUrl(args.url, {
+          formats: ['markdown'],
+        });
+      } catch (error) {
+        console.error('Error scraping URL:', error);
+        return {
+          success: false,
+          error:
+            'Failed to scrape content from URL. The page may be inaccessible or the URL may be invalid.',
+        };
+      }
+
+      // Check if the response has markdown content
+      if (!('markdown' in scrapeResult)) {
+        return {
+          success: false,
+          error:
+            'No content found at this URL. The page may be empty or inaccessible.',
+        };
+      }
+
+      const markdownContent = scrapeResult.markdown;
+      if (!markdownContent || markdownContent.trim().length === 0) {
+        return {
+          success: false,
+          error:
+            'The scraped content is empty. The page may not have readable content.',
+        };
+      }
+
+      // Truncate content to avoid token limits
+      // Most recipes are well under 15000 characters, but web pages can have lots of extra content
+      const maxContentLength = 15000;
+      const truncatedContent =
+        markdownContent.length > maxContentLength
+          ? markdownContent.substring(0, maxContentLength) +
+            '\n\n[... content truncated ...]'
+          : markdownContent;
+
+      return {
+        success: true,
+        content: truncatedContent,
+        originalLength: markdownContent.length,
+        truncated: markdownContent.length > maxContentLength,
+      };
+    } catch (error) {
+      console.error('Unexpected error in scrapeUrlTool:', error);
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred while scraping the URL.',
+      };
+    }
   },
 });

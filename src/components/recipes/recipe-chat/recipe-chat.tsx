@@ -73,11 +73,7 @@ export function RecipeChat({
         !isVisible && 'opacity-0',
       )}
     >
-      <RecipeChatHeader
-        recipeId={recipeId}
-        onHide={onHide}
-        onClear={handleClear}
-      />
+      <RecipeChatHeader onHide={onHide} onClear={handleClear} />
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <RecipeChatMessages

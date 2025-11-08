@@ -3,6 +3,5 @@
 export {
   createRecipeThread,
   getRecipeThreadMessages,
-  scrapeRecipeFromUrl,
   sendRecipeMessage,
 } from './recipeAgent/actions';

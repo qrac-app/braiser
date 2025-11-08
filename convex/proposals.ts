@@ -513,6 +513,22 @@ function mergeProposedState(
 
       if (operation.target === 'ingredient') {
         if (operation.type === 'add') {
+          // Defensive check: ensure name exists (should be caught by validation, but handle gracefully)
+          if (
+            !operation.data?.name ||
+            typeof operation.data.name !== 'string' ||
+            operation.data.name.trim().length === 0
+          ) {
+            console.error(
+              `Skipping invalid ingredient operation: missing or empty name`,
+              {
+                proposalId: proposal._id,
+                operationIndex: opIndex,
+                data: operation.data,
+              },
+            );
+            continue; // Skip this operation
+          }
           const newIngredient = {
             id: operation.data.id || `ingredient-${Date.now()}-${opIndex}`,
             name: operation.data.name,
@@ -585,6 +601,22 @@ function mergeProposedState(
         }
       } else if (operation.target === 'step') {
         if (operation.type === 'add') {
+          // Defensive check: ensure content exists (should be caught by validation, but handle gracefully)
+          if (
+            !operation.data?.content ||
+            typeof operation.data.content !== 'string' ||
+            operation.data.content.trim().length === 0
+          ) {
+            console.error(
+              `Skipping invalid step operation: missing or empty content`,
+              {
+                proposalId: proposal._id,
+                operationIndex: opIndex,
+                data: operation.data,
+              },
+            );
+            continue; // Skip this operation
+          }
           const newStep = {
             id: operation.data.id || `step-${Date.now()}-${opIndex}`,
             content: operation.data.content,

@@ -10,6 +10,7 @@ import {
   StepDataSchema,
   VersionMetadataDataSchema,
   extractedRecipeSchema,
+  promptClassificationSchema,
   recipeCreationPlanSchema,
 } from './schemas';
 import type { Id } from '../_generated/dataModel';
@@ -341,7 +342,7 @@ WHEN NOT TO USE:
 EXAMPLES:
 - Recipe with pasta, tomatoes, basil → tags: ["Italian", "vegetarian"], cuisine: "Italian", difficulty: "Easy"
 - Recipe with complex techniques → difficulty: "Hard"
-- Description should be brief overview helping users understand what the recipe is about`,
+- Description should be exactly one sentence, factual and informative, avoiding sales-pitchy language`,
   args: z.object({
     recipeId: z
       .string()
@@ -352,7 +353,7 @@ EXAMPLES:
       .string()
       .optional()
       .describe(
-        'A brief description of the recipe. Should be informative and help users understand what the recipe is about.',
+        'A brief, one-sentence description of the recipe. Should be factual and informative, avoiding sales-pitchy language.',
       ),
     metadata: z
       .object({
@@ -447,11 +448,11 @@ WHEN NOT TO USE:
     const planResult = await generateObject({
       model,
       schema: recipeCreationPlanSchema,
-      prompt: `Based on this user request, create a complete recipe plan with title, description (REQUIRED - must be informative and helpful, at least 1 sentence), ingredients, steps, and metadata.
+      prompt: `Based on this user request, create a complete recipe plan with title, description (REQUIRED - must be exactly one sentence, factual and informative, no sales-pitchy language), ingredients, steps, and metadata.
 
 User request: ${args.userRequest}
 
-Generate a complete, standard recipe for this dish. The description is REQUIRED and must be a brief, informative overview that helps users understand what the recipe is about.`,
+Generate a complete, standard recipe for this dish. The description is REQUIRED and must be exactly one sentence that factually describes what the recipe is, avoiding promotional or sales-pitchy language.`,
     });
 
     const plan = planResult.object;
@@ -650,7 +651,7 @@ You do not need to call scrapeUrl, getCurrentRecipe, createProposal, updateRecip
           schema: extractedRecipeSchema,
           prompt: `Extract recipe information from this scraped web page content. Parse the markdown and identify:
 - Recipe title (look for headings, title tags, or infer from content)
-- Recipe description (look for description, summary, or first paragraph)
+- Recipe description (look for description, summary, or first paragraph - if found, condense to exactly one sentence, factual and informative, avoiding sales-pitchy language)
 - ALL ingredients with names, amounts, and units
 - ALL step-by-step cooking instructions
 - Metadata: servings, prep time, cook time (as numbers, not strings)
@@ -659,7 +660,7 @@ You do not need to call scrapeUrl, getCurrentRecipe, createProposal, updateRecip
 Scraped content:
 ${truncatedContent}
 
-Extract all recipe information and structure it according to the schema.`,
+Extract all recipe information and structure it according to the schema. If the description is longer than one sentence or contains sales-pitchy language, rewrite it to be exactly one sentence that factually describes the recipe.`,
         });
         extractedRecipe = extractionResult.object;
       } catch (error) {
@@ -904,5 +905,322 @@ After scraping, examine the content and create proposals if it's a recipe.`,
             : 'An unexpected error occurred while scraping the URL.',
       };
     }
+  },
+});
+
+// Agent tool: Classify user prompt
+export const classifyPromptTool = createTool({
+  description: `Classify a user prompt to determine how the agent should respond.
+
+This tool MUST be called FIRST on every new user message to determine the routing strategy.
+
+CLASSIFICATIONS:
+- UNRELATED: The prompt is not about recipes at all (e.g., "What's the weather?", "Tell me a joke"). The agent should reject these with a polite message.
+- PROVIDE_PROPOSAL: The user expects a proposed solution. This includes:
+  * Creating new recipes (e.g., "make me a recipe for pancakes", "create a recipe from this URL")
+  * Updating/modifying existing recipes (e.g., "Update the recipe to use rye bread", "Change the flour to almond flour", "Modify the recipe to be gluten-free")
+  The agent should work toward creating proposals for all these cases.
+- PROVIDE_FEEDBACK: The user is exploring or asking questions (e.g., "I'm trying to develop a recipe for butternut squash", "What ingredients work well together?"). The agent should be conversational and provide feedback.
+
+Use structured output to ensure consistent classification.`,
+  args: z.object({
+    prompt: z
+      .string()
+      .describe('The user prompt to classify (extract from the user message)'),
+  }) as any,
+  handler: async (_ctx, args: { prompt: string }): Promise<any> => {
+    const model = google('gemini-2.0-flash-lite');
+
+    // Deterministic URL extraction (regex-based, fallback to LLM if needed)
+    const urlRegex = /(https?:\/\/[^\s]+)/gi;
+    const urlMatches = args.prompt.match(urlRegex);
+    const extractedUrl =
+      urlMatches && urlMatches.length > 0 ? urlMatches[0] : undefined;
+
+    try {
+      const result = await generateObject({
+        model,
+        schema: promptClassificationSchema,
+        prompt: `Classify this user prompt for a recipe assistant:
+
+"${args.prompt}"
+
+Determine if the prompt is:
+- UNRELATED: Not about recipes at all (e.g., weather, jokes, general questions)
+- PROVIDE_PROPOSAL: User expects a proposed recipe solution. This includes:
+  * Direct requests to create/make a recipe (e.g., "make me a recipe for X", "create a waffle recipe", "I want a recipe for pancakes")
+  * Requests to create a recipe from a URL
+  * Requests to UPDATE, MODIFY, or CHANGE a recipe (e.g., "Update the recipe to use rye bread", "Change the flour to almond flour", "Modify the recipe to be gluten-free", "Replace butter with oil")
+  * Requests to USE specific ingredients (e.g., "I want to use 1 slice of cheddar and 1 slice of gouda", "Use olive oil instead", "I'd like to use whole wheat flour")
+  * Requests to ADD, REMOVE, or SUBSTITUTE ingredients (e.g., "Add garlic", "Remove salt", "Substitute milk with almond milk")
+  * Any request where the user wants a specific change made to the recipe (these require proposals, not just conversation)
+  * Any request where the user clearly wants a complete recipe proposal
+- PROVIDE_FEEDBACK: User is exploring or asking questions about recipes (e.g., "I'm trying to develop a recipe", "What ingredients work well together?", "Should I use butter or oil?", "What do you think about adding X?")
+
+CRITICAL CLASSIFICATION RULES:
+- If the user says "make me", "create", "I want", "I want to use", "I'd like to use", "use", "update", "modify", "change", "replace", "add", "remove", "substitute", or similar direct action verbs requesting a recipe or recipe change, classify as PROVIDE_PROPOSAL, not PROVIDE_FEEDBACK.
+- Phrases like "I want to use X" or "I'd like to use Y" are ALWAYS PROVIDE_PROPOSAL because they request a specific ingredient change that requires a proposal.
+- Update/modification requests (e.g., "Update the recipe to use X", "Change Y to Z", "I want to use X and Y") are ALWAYS PROVIDE_PROPOSAL because they expect a concrete proposal to be created.
+- Only classify as PROVIDE_FEEDBACK if the user is asking open-ended questions or exploring ideas without requesting a specific change.
+
+${extractedUrl ? `The prompt contains a URL: ${extractedUrl}. Determine if the user wants to create a recipe from this URL (recipe_creation) or just research/read from it (research).` : 'No URL detected in the prompt. Set url to null (not the string "null").'}
+
+Be strict with UNRELATED - only classify as unrelated if it's clearly not about recipes or cooking.`,
+      });
+
+      // Sanitize URL: handle case where LLM returns string "null" or actual null
+      let sanitizedUrl = result.object.url;
+      if (
+        sanitizedUrl === 'null' ||
+        sanitizedUrl === null ||
+        sanitizedUrl === undefined
+      ) {
+        sanitizedUrl = undefined;
+      }
+
+      // Use extracted URL from regex if LLM didn't find one, or validate LLM's URL
+      const finalUrl = sanitizedUrl || extractedUrl;
+
+      return {
+        classification: result.object.classification,
+        reasoning: result.object.reasoning,
+        url: finalUrl,
+        urlIntent:
+          result.object.urlIntent || (finalUrl ? 'recipe_creation' : 'none'),
+      };
+    } catch (error) {
+      console.error('Error classifying prompt:', error);
+      // Default to PROVIDE_FEEDBACK as safer fallback, but include URL if found
+      return {
+        classification: 'PROVIDE_FEEDBACK' as const,
+        reasoning:
+          'Classification failed, defaulting to feedback mode for safety',
+        url: extractedUrl,
+        urlIntent: extractedUrl ? ('research' as const) : ('none' as const),
+      };
+    }
+  },
+});
+
+// Agent tool: Check proposal goal state
+export const checkProposalGoalStateTool = createTool({
+  description: `Check if the PROVIDE_PROPOSAL goal state has been achieved.
+
+GOAL STATE REQUIREMENTS:
+1. Recipe has a title other than 'New Recipe'
+2. Recipe has a concise, one-sentence description
+3. Recipe change proposals have been made (at least one proposal exists for this thread)
+
+This tool should be called:
+- After classifying a prompt as PROVIDE_PROPOSAL
+- After each tool call that might affect the goal state
+- To determine if the goal state loop should continue
+
+RETURNS:
+- goalsMet: boolean - whether all goals are achieved
+- canRespond: boolean - CRITICAL: if false, you MUST NOT generate a final response. You MUST continue the loop.
+- nextAction: string | null - tells you exactly which tool to call next (e.g., "createProposal", "updateRecipeTitle", "createCompleteRecipe")
+- missingGoals: array - which goals are still missing
+- details: object - current state details
+
+CRITICAL RULES:
+- If canRespond is false, you MUST call the tool specified in nextAction, then call this tool again.
+- If canRespond is true, you may generate your final response.
+- NEVER claim proposals were created if canRespond is false or hasProposals is false in details.`,
+  args: z.object({
+    recipeId: z
+      .string()
+      .describe(
+        'The ID of the recipe to check (provided in conversation context)',
+      ),
+    url: z
+      .string()
+      .url()
+      .optional()
+      .describe(
+        'Optional URL from the user prompt. If provided and nextAction would be "createProposal", will suggest "createRecipeFromUrl" instead.',
+      ),
+  }) as any,
+  handler: async (
+    ctx,
+    args: { recipeId: string; url?: string },
+  ): Promise<any> => {
+    try {
+      // Get threadId from context
+      if (!ctx.threadId) {
+        throw new Error('threadId is required but not available in context');
+      }
+
+      // Get recipe state
+      const recipe: any = await ctx.runQuery(api.recipes.getRecipe, {
+        recipeId: args.recipeId as Id<'recipes'>,
+      });
+
+      if (!recipe) {
+        return {
+          goalsMet: false,
+          canRespond: false,
+          nextAction: null,
+          missingGoals: ['recipe_exists'],
+          details: {
+            hasTitle: false,
+            hasDescription: false,
+            hasProposals: false,
+            title: null,
+            description: null,
+            proposalCount: 0,
+          },
+        };
+      }
+
+      // Check title
+      const hasTitle =
+        recipe.title &&
+        recipe.title.trim() !== '' &&
+        recipe.title !== 'New Recipe';
+
+      // Check description
+      const hasDescription =
+        recipe.description &&
+        recipe.description.trim() !== '' &&
+        recipe.description.trim().length > 0;
+
+      // Check proposals for this thread
+      const proposals: Array<any> = await ctx.runQuery(
+        api.proposals.listProposals,
+        {
+          recipeId: args.recipeId as Id<'recipes'>,
+          status: 'pending',
+        },
+      );
+
+      // Filter proposals by threadId
+      const threadProposals = proposals.filter(
+        (p) => p.threadId === ctx.threadId,
+      );
+      const hasProposals = threadProposals.length > 0;
+
+      // Determine missing goals
+      const missingGoals: Array<string> = [];
+      if (!hasTitle) missingGoals.push('title');
+      if (!hasDescription) missingGoals.push('description');
+      if (!hasProposals) missingGoals.push('proposals');
+
+      const goalsMet = missingGoals.length === 0;
+
+      // Determine next action based on missing goals (deterministic logic)
+      let nextAction: string | null = null;
+      let canRespond = false;
+
+      if (goalsMet) {
+        canRespond = true;
+        nextAction = null;
+      } else {
+        canRespond = false;
+        // Priority order: proposals > title > description
+        // But if recipe is empty, use createCompleteRecipe
+        const currentVersion: any = await ctx.runQuery(
+          api.recipes.getCurrentVersion,
+          {
+            recipeId: args.recipeId as Id<'recipes'>,
+          },
+        );
+        let isRecipeEmpty = false;
+        if (!currentVersion) {
+          isRecipeEmpty = true;
+        } else {
+          const version: any = currentVersion;
+          const hasNoIngredients =
+            !version.ingredients || version.ingredients.length === 0;
+          const hasNoSteps = !version.steps || version.steps.length === 0;
+          isRecipeEmpty = hasNoIngredients && hasNoSteps;
+        }
+
+        if (isRecipeEmpty && missingGoals.includes('proposals')) {
+          // If URL is provided, use createRecipeFromUrl even for empty recipes
+          nextAction = args.url
+            ? 'createRecipeFromUrl'
+            : 'createCompleteRecipe';
+        } else if (missingGoals.includes('proposals')) {
+          // If URL is provided, use createRecipeFromUrl instead of createProposal
+          nextAction = args.url ? 'createRecipeFromUrl' : 'createProposal';
+        } else if (missingGoals.includes('title')) {
+          nextAction = 'updateRecipeTitle';
+        } else if (missingGoals.includes('description')) {
+          nextAction = 'updateRecipeDescriptionAndMetadata';
+        }
+      }
+
+      return {
+        goalsMet,
+        canRespond, // Deterministic: agent can only respond if this is true
+        missingGoals,
+        nextAction, // Deterministic: tells agent exactly what to do next
+        details: {
+          hasTitle,
+          hasDescription,
+          hasProposals,
+          title: recipe.title || null,
+          description: recipe.description || null,
+          proposalCount: threadProposals.length,
+        },
+      };
+    } catch (error) {
+      console.error('Error checking proposal goal state:', error);
+      return {
+        goalsMet: false,
+        canRespond: false,
+        nextAction: null,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred while checking goal state',
+        missingGoals: ['unknown'],
+      };
+    }
+  },
+});
+
+// Agent tool: Check feedback goal state
+export const checkFeedbackGoalStateTool = createTool({
+  description: `Check if the PROVIDE_FEEDBACK goal state has been achieved.
+
+GOAL STATE REQUIREMENT:
+- The user's prompt has been addressed in conversation and/or clarifying questions have been communicated.
+
+This tool should be called:
+- After classifying a prompt as PROVIDE_FEEDBACK
+- To determine if the conversational response adequately addressed the user's question
+
+For feedback mode, the goal is more subjective - the tool checks if a meaningful response was provided.`,
+  args: z.object({
+    prompt: z
+      .string()
+      .describe('The original user prompt that needs to be addressed'),
+    responseProvided: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a response has been provided (set to true after generating a response)',
+      ),
+  }) as any,
+  handler: (
+    _ctx,
+    args: { prompt: string; responseProvided?: boolean },
+  ): any => {
+    // For feedback mode, the goal is simpler - just check if a response was provided
+    // The agent should provide helpful feedback, suggestions, or clarifying questions
+    const goalMet = args.responseProvided === true;
+
+    return {
+      goalsMet: goalMet,
+      details: {
+        prompt: args.prompt,
+        responseProvided: args.responseProvided || false,
+      },
+      message: goalMet
+        ? 'Feedback goal state achieved - user prompt has been addressed'
+        : 'Feedback goal state not yet achieved - response needed',
+    };
   },
 });

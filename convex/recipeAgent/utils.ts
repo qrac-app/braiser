@@ -27,10 +27,12 @@ export async function streamTextWithRetry(
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      // Set maxSteps to allow multiple tool call rounds (getCurrentRecipe -> createProposal -> updateRecipeTitle -> text response)
+      // Set maxSteps to allow multiple tool call rounds including goal state loops
+      // Flow: classifyPrompt -> getCurrentRecipe -> checkProposalGoalState -> (create/update tools) -> checkProposalGoalState -> response
+      // May need multiple iterations to achieve goal state, so 15 steps provides sufficient headroom
       await thread.streamText(
         { prompt },
-        { saveStreamDeltas: true, maxSteps: 10 },
+        { saveStreamDeltas: true, maxSteps: 15 },
       );
       return;
     } catch (error) {

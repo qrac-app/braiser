@@ -48,6 +48,7 @@ export const createRecipeThread = action({
       const userMessage = `[Recipe ID: ${args.recipeId} - use this for all tool calls]\n\n${args.prompt}`;
 
       // Stream text with retry logic
+      // Note: streamText automatically adds the user message, so we don't need to add it explicitly
       try {
         await streamTextWithRetry(thread, userMessage);
       } catch (streamError) {
@@ -120,6 +121,7 @@ export const sendRecipeMessage = action({
       const userMessage = `[Recipe ID: ${args.recipeId} - use this for all tool calls]\n\n${args.prompt}`;
 
       // Stream text with retry logic
+      // Note: streamText automatically adds the user message, so we don't need to add it explicitly
       try {
         await streamTextWithRetry(thread, userMessage);
       } catch (streamError) {

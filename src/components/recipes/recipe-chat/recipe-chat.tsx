@@ -33,6 +33,7 @@ export function RecipeChat({
     isAssistantMessageComplete,
     shouldShowLoadingIndicator,
     handleSubmit,
+    threadId,
   } = useRecipeChatMessages(recipeId);
 
   const {
@@ -41,7 +42,7 @@ export function RecipeChat({
     isProcessingProposals,
     handleAcceptAll,
     handleRejectAll,
-  } = useRecipeChatProposals(recipeId);
+  } = useRecipeChatProposals(recipeId, threadId);
 
   // Get recipe to access sourceUrl for displaying scrape messages
   const recipe = useQuery(api.recipes.getRecipe, {

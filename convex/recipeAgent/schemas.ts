@@ -70,7 +70,9 @@ export const extractedRecipeSchema = z.object({
   description: z
     .string()
     .optional()
-    .describe('A brief description of the recipe'),
+    .describe(
+      'A brief, one-sentence description of the recipe. Avoid sales-pitchy language - be factual and informative.',
+    ),
   ingredients: z
     .array(
       z.object({
@@ -135,7 +137,7 @@ export const recipeCreationPlanSchema = z.object({
     .string()
     .min(1)
     .describe(
-      'A brief description of the recipe - REQUIRED, must not be empty',
+      'A brief, one-sentence description of the recipe - REQUIRED, must not be empty. Avoid sales-pitchy language - be factual and informative.',
     ),
   ingredients: z
     .array(
@@ -173,4 +175,29 @@ export const recipeCreationPlanSchema = z.object({
     })
     .optional()
     .describe('Recipe-level metadata: tags, cuisine, difficulty'),
+});
+
+// Schema for classifying user prompts
+export const promptClassificationSchema = z.object({
+  classification: z
+    .enum(['UNRELATED', 'PROVIDE_PROPOSAL', 'PROVIDE_FEEDBACK'])
+    .describe(
+      'Classification of the user prompt: UNRELATED (not about recipes), PROVIDE_PROPOSAL (user expects a proposed solution), or PROVIDE_FEEDBACK (user is exploring/asking questions)',
+    ),
+  reasoning: z
+    .string()
+    .optional()
+    .describe('Brief explanation of why this classification was chosen'),
+  url: z
+    .union([z.string().url(), z.null()])
+    .optional()
+    .describe(
+      'If the prompt contains a URL, extract it here. Only include valid HTTP/HTTPS URLs. Use null if no URL is present (do not use the string "null").',
+    ),
+  urlIntent: z
+    .enum(['recipe_creation', 'research', 'none'])
+    .optional()
+    .describe(
+      'If a URL is present, determine its intent: recipe_creation (user wants to create recipe from URL), research (user wants to read/research from URL), or none (no URL present)',
+    ),
 });

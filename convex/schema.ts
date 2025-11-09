@@ -35,6 +35,9 @@ export default defineSchema({
       v.literal('public'),
     ),
     collaborators: v.array(v.id('users')),
+    // Recipe-level metadata (non-versioned): tags, cuisine, difficulty
+    // This metadata is stored at the recipe level and does not change with versions.
+    // Updated via updateRecipeMetadata mutation, not through proposals.
     metadata: v.optional(
       v.object({
         tags: v.optional(v.array(v.string())),
@@ -42,6 +45,7 @@ export default defineSchema({
         difficulty: v.optional(v.string()),
       }),
     ),
+    sourceUrl: v.optional(v.string()),
   })
     .index('by_creator', ['createdBy'])
     .index('by_updated', ['updatedAt'])
@@ -77,7 +81,19 @@ export default defineSchema({
         order: v.number(),
       }),
     ),
-    notes: v.optional(v.string()),
+    notes: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+    ),
+    // Version-level metadata (versioned): servings, prepTime, cookTime
+    // This metadata is stored per version and can change between versions.
+    // Updated via proposals with target='metadata', not via updateRecipeMetadata.
+    // All values must be numbers (in minutes for times), not strings.
     metadata: v.optional(
       v.object({
         servings: v.optional(v.number()),
@@ -130,7 +146,12 @@ export default defineSchema({
         ),
         targetId: v.optional(v.string()),
         position: v.optional(v.number()),
-        data: v.any(), // Flexible object for new/modified content
+        // Data structure depends on target:
+        // - ingredient: {id, name, amount?, unit?}
+        // - step: {id, content}
+        // - metadata: {servings?, prepTime?, cookTime?} (all numbers, not strings)
+        // - note: {id, content}
+        data: v.optional(v.any()), // Flexible object for new/modified content (not needed for delete/reorder)
         before: v.optional(v.any()), // Snapshot of previous state
       }),
     ),

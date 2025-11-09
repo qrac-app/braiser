@@ -154,7 +154,11 @@ function applyOperation(
       content: string;
       order: number;
     }>;
-    notes?: string;
+    notes?: Array<{
+      id: string;
+      content: string;
+      order: number;
+    }>;
     metadata?: {
       servings?: number;
       prepTime?: number;
@@ -165,7 +169,7 @@ function applyOperation(
   const newState = {
     ingredients: [...currentState.ingredients],
     steps: [...currentState.steps],
-    notes: currentState.notes,
+    notes: currentState.notes ? [...currentState.notes] : undefined,
     metadata: currentState.metadata ? { ...currentState.metadata } : undefined,
   };
 
@@ -258,16 +262,66 @@ function applyOperation(
       }
     }
   } else if (operation.target === 'note') {
-    if (operation.type === 'add' || operation.type === 'modify') {
-      newState.notes = operation.data?.content || operation.data;
-    } else if (operation.type === 'delete') {
-      newState.notes = undefined;
+    if (operation.type === 'add') {
+      const newNote = {
+        id: operation.data.id || `note-${Date.now()}`,
+        content: operation.data.content,
+        order: operation.position || 0,
+      };
+      if (!newState.notes) {
+        newState.notes = [];
+      }
+      newState.notes.push(newNote);
+      newState.notes.sort((a, b) => a.order - b.order);
+    } else if (operation.type === 'modify' && operation.targetId) {
+      if (!newState.notes) {
+        newState.notes = [];
+      }
+      const index = newState.notes.findIndex(
+        (n) => n.id === operation.targetId,
+      );
+      if (index !== -1) {
+        // Preserve order if not explicitly provided in operation.data
+        const existingOrder = newState.notes[index].order;
+        const modifiedData = { ...operation.data };
+        // Only update order if it's explicitly provided and is a valid number in operation.data
+        if (
+          !('order' in operation.data) ||
+          operation.data.order === undefined
+        ) {
+          modifiedData.order = existingOrder;
+        }
+        newState.notes[index] = {
+          ...newState.notes[index],
+          ...modifiedData,
+        };
+      }
+    } else if (operation.type === 'delete' && operation.targetId) {
+      if (newState.notes) {
+        newState.notes = newState.notes.filter(
+          (n) => n.id !== operation.targetId,
+        );
+        if (newState.notes.length === 0) {
+          newState.notes = undefined;
+        }
+      }
+    } else if (operation.type === 'reorder' && operation.targetId) {
+      if (newState.notes) {
+        const index = newState.notes.findIndex(
+          (n) => n.id === operation.targetId,
+        );
+        if (index !== -1 && operation.position !== undefined) {
+          newState.notes[index].order = operation.position;
+          newState.notes.sort((a, b) => a.order - b.order);
+        }
+      }
     }
   }
 
   if (operation.target === 'metadata') {
     if (operation.type === 'add' || operation.type === 'modify') {
       // Filter to only include valid version metadata fields
+      // With proper schemas, all values should already be numbers
       const validMetadataFields = ['servings', 'prepTime', 'cookTime'] as const;
       const filteredData: {
         servings?: number;
@@ -276,20 +330,14 @@ function applyOperation(
       } = {};
       for (const key of validMetadataFields) {
         if (operation.data[key] !== undefined) {
-          // Convert string values to numbers if needed
-          let value = operation.data[key];
-          if (typeof value === 'string') {
-            // Try to extract number from strings like "10 minutes" or "30"
-            const numMatch = value.match(/(\d+(?:\.\d+)?)/);
-            if (numMatch) {
-              value = parseFloat(numMatch[1]);
-            } else {
-              // If no number found, skip this field
-              continue;
-            }
-          }
+          const value = operation.data[key];
+          // Validate that value is a number (schemas should enforce this, but add runtime check)
           if (typeof value === 'number' && !isNaN(value)) {
             filteredData[key] = value;
+          } else {
+            throw new Error(
+              `Invalid metadata value for ${key}: expected number, got ${typeof value}. Version metadata (servings, prepTime, cookTime) must be numbers, not strings.`,
+            );
           }
         }
       }
@@ -322,7 +370,11 @@ function mergeProposedState(
       content: string;
       order: number;
     }>;
-    notes?: string;
+    notes?: Array<{
+      id: string;
+      content: string;
+      order: number;
+    }>;
     metadata?: {
       servings?: number;
       prepTime?: number;
@@ -364,12 +416,15 @@ function mergeProposedState(
         before?: any;
       }
     >;
-    notes?: {
-      type: 'add' | 'modify' | 'delete';
-      proposalId: Id<'proposals'>;
-      operationIndex: number;
-      before?: string;
-    };
+    notes: Map<
+      string,
+      {
+        type: 'add' | 'modify' | 'delete';
+        proposalId: Id<'proposals'>;
+        operationIndex: number;
+        before?: any;
+      }
+    >;
     metadata: Map<
       string,
       {
@@ -389,7 +444,7 @@ function mergeProposedState(
   const mergedState = {
     ingredients: [...currentState.ingredients],
     steps: [...currentState.steps],
-    notes: currentState.notes,
+    notes: currentState.notes ? [...currentState.notes] : undefined,
     metadata: currentState.metadata ? { ...currentState.metadata } : undefined,
   };
 
@@ -412,14 +467,15 @@ function mergeProposedState(
         before?: any;
       }
     >(),
-    notes: undefined as
-      | {
-          type: 'add' | 'modify' | 'delete';
-          proposalId: Id<'proposals'>;
-          operationIndex: number;
-          before?: string;
-        }
-      | undefined,
+    notes: new Map<
+      string,
+      {
+        type: 'add' | 'modify' | 'delete';
+        proposalId: Id<'proposals'>;
+        operationIndex: number;
+        before?: any;
+      }
+    >(),
     metadata: new Map<
       string,
       {
@@ -438,6 +494,9 @@ function mergeProposedState(
   const originalSteps = new Map(
     currentState.steps.map((step) => [step.id, { ...step }]),
   );
+  const originalNotes = new Map(
+    (currentState.notes || []).map((note) => [note.id, { ...note }]),
+  );
 
   // Apply each proposal's operations
   for (const proposal of sortedProposals) {
@@ -454,6 +513,22 @@ function mergeProposedState(
 
       if (operation.target === 'ingredient') {
         if (operation.type === 'add') {
+          // Defensive check: ensure name exists (should be caught by validation, but handle gracefully)
+          if (
+            !operation.data?.name ||
+            typeof operation.data.name !== 'string' ||
+            operation.data.name.trim().length === 0
+          ) {
+            console.error(
+              `Skipping invalid ingredient operation: missing or empty name`,
+              {
+                proposalId: proposal._id,
+                operationIndex: opIndex,
+                data: operation.data,
+              },
+            );
+            continue; // Skip this operation
+          }
           const newIngredient = {
             id: operation.data.id || `ingredient-${Date.now()}-${opIndex}`,
             name: operation.data.name,
@@ -526,6 +601,22 @@ function mergeProposedState(
         }
       } else if (operation.target === 'step') {
         if (operation.type === 'add') {
+          // Defensive check: ensure content exists (should be caught by validation, but handle gracefully)
+          if (
+            !operation.data?.content ||
+            typeof operation.data.content !== 'string' ||
+            operation.data.content.trim().length === 0
+          ) {
+            console.error(
+              `Skipping invalid step operation: missing or empty content`,
+              {
+                proposalId: proposal._id,
+                operationIndex: opIndex,
+                data: operation.data,
+              },
+            );
+            continue; // Skip this operation
+          }
           const newStep = {
             id: operation.data.id || `step-${Date.now()}-${opIndex}`,
             content: operation.data.content,
@@ -593,24 +684,85 @@ function mergeProposedState(
           }
         }
       } else if (operation.target === 'note') {
-        if (operation.type === 'add' || operation.type === 'modify') {
-          const before = mergedState.notes;
-          mergedState.notes = operation.data?.content || operation.data;
-          diffMetadata.notes = {
-            type: before ? 'modify' : 'add',
+        if (operation.type === 'add') {
+          const newNote = {
+            id: operation.data.id || `note-${Date.now()}-${opIndex}`,
+            content: operation.data.content,
+            order: operation.position || 0,
+          };
+          if (!mergedState.notes) {
+            mergedState.notes = [];
+          }
+          mergedState.notes.push(newNote);
+          mergedState.notes.sort((a, b) => a.order - b.order);
+          diffMetadata.notes.set(newNote.id, {
+            type: 'add',
             proposalId: proposal._id,
             operationIndex: opIndex,
-            before,
-          };
-        } else if (operation.type === 'delete') {
-          const before = mergedState.notes;
-          mergedState.notes = undefined;
-          diffMetadata.notes = {
+          });
+        } else if (operation.type === 'modify' && operation.targetId) {
+          if (!mergedState.notes) {
+            mergedState.notes = [];
+          }
+          const index = mergedState.notes.findIndex(
+            (n) => n.id === operation.targetId,
+          );
+          if (index !== -1) {
+            const before = { ...mergedState.notes[index] };
+            // Preserve order if not explicitly provided in operation.data
+            const existingOrder = mergedState.notes[index].order;
+            const modifiedData = { ...operation.data };
+            // Only update order if it's explicitly provided and is a valid number in operation.data
+            if (
+              !('order' in operation.data) ||
+              operation.data.order === undefined
+            ) {
+              modifiedData.order = existingOrder;
+            }
+            mergedState.notes[index] = {
+              ...mergedState.notes[index],
+              ...modifiedData,
+            };
+            diffMetadata.notes.set(operation.targetId, {
+              type: 'modify',
+              proposalId: proposal._id,
+              operationIndex: opIndex,
+              before,
+            });
+          }
+        } else if (operation.type === 'delete' && operation.targetId) {
+          const before = originalNotes.get(operation.targetId);
+          if (mergedState.notes) {
+            mergedState.notes = mergedState.notes.filter(
+              (n) => n.id !== operation.targetId,
+            );
+            if (mergedState.notes.length === 0) {
+              mergedState.notes = undefined;
+            }
+          }
+          diffMetadata.notes.set(operation.targetId, {
             type: 'delete',
             proposalId: proposal._id,
             operationIndex: opIndex,
             before,
-          };
+          });
+        } else if (operation.type === 'reorder' && operation.targetId) {
+          if (mergedState.notes) {
+            const index = mergedState.notes.findIndex(
+              (n) => n.id === operation.targetId,
+            );
+            if (index !== -1 && operation.position !== undefined) {
+              mergedState.notes[index].order = operation.position;
+              mergedState.notes.sort((a, b) => a.order - b.order);
+              if (!diffMetadata.notes.has(operation.targetId)) {
+                diffMetadata.notes.set(operation.targetId, {
+                  type: 'modify',
+                  proposalId: proposal._id,
+                  operationIndex: opIndex,
+                });
+              }
+            }
+          }
         }
       }
 
@@ -620,6 +772,7 @@ function mergeProposedState(
             ? { ...mergedState.metadata }
             : undefined;
           // Filter to only include valid version metadata fields
+          // With proper schemas, all values should already be numbers
           const validMetadataFields = [
             'servings',
             'prepTime',
@@ -632,20 +785,14 @@ function mergeProposedState(
           } = {};
           for (const key of validMetadataFields) {
             if (operation.data[key] !== undefined) {
-              // Convert string values to numbers if needed
-              let value = operation.data[key];
-              if (typeof value === 'string') {
-                // Try to extract number from strings like "10 minutes" or "30"
-                const numMatch = value.match(/(\d+(?:\.\d+)?)/);
-                if (numMatch) {
-                  value = parseFloat(numMatch[1]);
-                } else {
-                  // If no number found, skip this field
-                  continue;
-                }
-              }
+              const value = operation.data[key];
+              // Validate that value is a number (schemas should enforce this, but add runtime check)
               if (typeof value === 'number' && !isNaN(value)) {
                 filteredData[key] = value;
+              } else {
+                throw new Error(
+                  `Invalid metadata value for ${key}: expected number, got ${typeof value}. Version metadata (servings, prepTime, cookTime) must be numbers, not strings.`,
+                );
               }
             }
           }
@@ -718,7 +865,7 @@ export const createProposalForAgent = internalMutation({
         ),
         targetId: v.optional(v.string()),
         position: v.optional(v.number()),
-        data: v.any(),
+        data: v.optional(v.any()), // Not needed for delete/reorder operations
         before: v.optional(v.any()),
       }),
     ),
@@ -820,7 +967,7 @@ export const createProposal = mutation({
         ),
         targetId: v.optional(v.string()),
         position: v.optional(v.number()),
-        data: v.any(),
+        data: v.optional(v.any()), // Not needed for delete/reorder operations
         before: v.optional(v.any()),
       }),
     ),
@@ -979,6 +1126,24 @@ export const listProposals = query({
       ),
       description: v.string(),
       appliedVersionId: v.optional(v.id('recipeVersions')),
+      operations: v.array(
+        v.object({
+          type: v.union(
+            v.literal('add'),
+            v.literal('modify'),
+            v.literal('delete'),
+            v.literal('reorder'),
+          ),
+          target: v.union(
+            v.literal('ingredient'),
+            v.literal('step'),
+            v.literal('metadata'),
+            v.literal('note'),
+          ),
+          targetId: v.optional(v.string()),
+          position: v.optional(v.number()),
+        }),
+      ),
     }),
   ),
   handler: async (ctx, args) => {
@@ -1032,6 +1197,12 @@ export const listProposals = query({
       category: p.category,
       description: p.description,
       appliedVersionId: p.appliedVersionId,
+      operations: p.operations.map((op) => ({
+        type: op.type,
+        target: op.target,
+        targetId: op.targetId,
+        position: op.position,
+      })),
     }));
   },
 });
@@ -1061,7 +1232,15 @@ export const getProposedRecipeState = query({
           order: v.number(),
         }),
       ),
-      notes: v.optional(v.string()),
+      notes: v.optional(
+        v.array(
+          v.object({
+            id: v.string(),
+            content: v.string(),
+            order: v.number(),
+          }),
+        ),
+      ),
       metadata: v.optional(
         v.object({
           servings: v.optional(v.number()),
@@ -1087,7 +1266,15 @@ export const getProposedRecipeState = query({
           order: v.number(),
         }),
       ),
-      notes: v.optional(v.string()),
+      notes: v.optional(
+        v.array(
+          v.object({
+            id: v.string(),
+            content: v.string(),
+            order: v.number(),
+          }),
+        ),
+      ),
       metadata: v.optional(
         v.object({
           servings: v.optional(v.number()),
@@ -1123,8 +1310,9 @@ export const getProposedRecipeState = query({
           before: v.optional(v.any()),
         }),
       ),
-      notes: v.optional(
+      notes: v.array(
         v.object({
+          itemId: v.string(),
           type: v.union(
             v.literal('add'),
             v.literal('modify'),
@@ -1132,7 +1320,7 @@ export const getProposedRecipeState = query({
           ),
           proposalId: v.id('proposals'),
           operationIndex: v.number(),
-          before: v.optional(v.string()),
+          before: v.optional(v.any()),
         }),
       ),
       metadata: v.array(
@@ -1233,7 +1421,12 @@ export const getProposedRecipeState = query({
             ...meta,
           }),
         ),
-        notes: diffMetadata.notes,
+        notes: Array.from(diffMetadata.notes.entries()).map(
+          ([itemId, meta]) => ({
+            itemId,
+            ...meta,
+          }),
+        ),
         metadata: Array.from(diffMetadata.metadata.entries()).map(
           ([field, meta]) => ({
             field,
@@ -1372,7 +1565,11 @@ export const applyProposalOperations = mutation({
         content: string;
         order: number;
       }>;
-      notes?: string;
+      notes?: Array<{
+        id: string;
+        content: string;
+        order: number;
+      }>;
       metadata?: {
         servings?: number;
         prepTime?: number;
@@ -1522,7 +1719,11 @@ export const applyProposal = mutation({
         content: string;
         order: number;
       }>;
-      notes?: string;
+      notes?: Array<{
+        id: string;
+        content: string;
+        order: number;
+      }>;
       metadata?: {
         servings?: number;
         prepTime?: number;
@@ -1700,7 +1901,11 @@ export const batchApplyProposals = mutation({
         content: string;
         order: number;
       }>;
-      notes?: string;
+      notes?: Array<{
+        id: string;
+        content: string;
+        order: number;
+      }>;
       metadata?: {
         servings?: number;
         prepTime?: number;

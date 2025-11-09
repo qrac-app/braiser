@@ -302,19 +302,61 @@ export function RecipeHistoryTab({ recipeId }: RecipeHistoryTabProps) {
               )}
 
               {/* Notes Changes */}
-              {diff.notes?.changed && (
+              {(diff.notes.added.length > 0 ||
+                diff.notes.modified.length > 0 ||
+                diff.notes.deleted.length > 0 ||
+                diff.notes.reordered.length > 0) && (
                 <div>
                   <h3 className="font-semibold mb-2">Notes</h3>
-                  <div className="text-sm">
-                    <p className="text-muted-foreground mb-1">Before:</p>
-                    <p className="bg-muted p-2 rounded mb-2">
-                      {diff.notes.before || '(empty)'}
-                    </p>
-                    <p className="text-muted-foreground mb-1">After:</p>
-                    <p className="bg-muted p-2 rounded">
-                      {diff.notes.after || '(empty)'}
-                    </p>
-                  </div>
+                  {diff.notes.added.length > 0 && (
+                    <div className="mb-2">
+                      <span className="text-green-600 dark:text-green-400 text-sm">
+                        + Added:
+                      </span>
+                      <ul className="list-disc list-inside ml-4 text-sm">
+                        {diff.notes.added.map(
+                          (note: { id: string; content: string }) => (
+                            <li key={note.id}>{note.content}</li>
+                          ),
+                        )}
+                      </ul>
+                    </div>
+                  )}
+                  {diff.notes.modified.length > 0 && (
+                    <div className="mb-2">
+                      <span className="text-blue-600 dark:text-blue-400 text-sm">
+                        ~ Modified:
+                      </span>
+                      <ul className="list-disc list-inside ml-4 text-sm">
+                        {diff.notes.modified.map(
+                          (note: {
+                            id: string;
+                            before: { content: string };
+                            after: { content: string };
+                          }) => (
+                            <li key={note.id}>
+                              Before: {note.before.content} → After:{' '}
+                              {note.after.content}
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    </div>
+                  )}
+                  {diff.notes.deleted.length > 0 && (
+                    <div className="mb-2">
+                      <span className="text-red-600 dark:text-red-400 text-sm">
+                        - Deleted:
+                      </span>
+                      <ul className="list-disc list-inside ml-4 text-sm">
+                        {diff.notes.deleted.map(
+                          (note: { id: string; content: string }) => (
+                            <li key={note.id}>{note.content}</li>
+                          ),
+                        )}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
 

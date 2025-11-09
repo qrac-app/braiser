@@ -43,7 +43,7 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
           threadId,
         }
       : 'skip',
-    { initialNumItems: 10, stream: true },
+    { initialNumItems: 50, stream: true }, // Increased from 10 to 50 to show more message history
   );
 
   // Clean up optimistic message when it appears in backend results
@@ -70,11 +70,63 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
 
   // Merge optimistic messages with backend results
   const displayMessages = useMemo(() => {
+    // Start with a copy of results to avoid mutating the original
     const messages = [...results];
+
+    // Debug: Log message count and roles to help diagnose missing messages
+    if (process.env.NODE_ENV === 'development' && messages.length > 0) {
+      console.log('[RecipeChat] Messages from backend:', {
+        count: messages.length,
+        roles: messages.map((m) => m.role),
+        hasUserMessages: messages.some((m) => m.role === 'user'),
+        messageIds: messages.map(
+          (m) => (m as any).id ?? (m as any)._id ?? 'no-id',
+        ),
+      });
+    }
+
+    // Deduplicate messages by id and content (handle cases where same message appears twice)
+    const seenIds = new Set<string>();
+    const seenContent = new Set<string>(); // Also track by content for messages without IDs
+    const deduplicated: typeof messages = [];
+    for (const msg of messages) {
+      const msgId = (msg as any).id ?? (msg as any)._id ?? '';
+      const msgText = (msg.text || '').trim();
+      const contentKey = `${msg.role}:${msgText}`;
+
+      // Check for duplicate by ID
+      if (msgId && seenIds.has(msgId)) {
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[RecipeChat] Skipping duplicate message by ID:', msgId);
+        }
+        continue;
+      }
+
+      // Check for duplicate by content (for messages without IDs or with same content)
+      if (msgText && seenContent.has(contentKey)) {
+        if (process.env.NODE_ENV === 'development') {
+          console.log(
+            '[RecipeChat] Skipping duplicate message by content:',
+            contentKey,
+          );
+        }
+        continue;
+      }
+
+      if (msgId) {
+        seenIds.add(msgId);
+      }
+      if (msgText) {
+        seenContent.add(contentKey);
+      }
+      deduplicated.push(msg);
+    }
+    // Use deduplicated messages for rest of processing
+    const uniqueMessages = deduplicated;
 
     // Add optimistic user message if it doesn't exist in results
     if (optimisticUserMessage) {
-      const hasMatchingMessage = messages.some((msg) => {
+      const hasMatchingMessage = uniqueMessages.some((msg) => {
         if (msg.role !== 'user') return false;
         let msgText = msg.text || '';
         if (msgText.includes('[Recipe ID:')) {
@@ -88,15 +140,73 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
 
       if (!hasMatchingMessage) {
         // Insert optimistic message at the end (most recent)
-        messages.push({
+        uniqueMessages.push({
           id: 'optimistic-user',
           role: 'user',
           text: optimisticUserMessage,
+          // Use current time for optimistic message to ensure it sorts correctly
+          _creationTime: Date.now(),
         } as any);
       }
     }
 
-    return messages;
+    // Sort messages by creation time to ensure correct order
+    // This handles cases where messages might arrive out of order due to async timing
+    // listUIMessages may return messages in descending order, so we sort ascending
+    const sorted = uniqueMessages.sort((a, b) => {
+      // Try to get timestamp from various possible locations
+      const getTimestamp = (msg: any): number | null => {
+        // Check top-level fields first
+        if (msg._creationTime && typeof msg._creationTime === 'number') {
+          return msg._creationTime;
+        }
+        if (msg.createdAt && typeof msg.createdAt === 'number') {
+          return msg.createdAt;
+        }
+        // Check nested in message object
+        if (
+          msg.message?._creationTime &&
+          typeof msg.message._creationTime === 'number'
+        ) {
+          return msg.message._creationTime;
+        }
+        // Check if there's a timestamp in content array
+        if (Array.isArray(msg.content)) {
+          const textContent = msg.content.find((c: any) => c.type === 'text');
+          if (textContent?._creationTime) {
+            return textContent._creationTime;
+          }
+        }
+        return null;
+      };
+
+      const timeA = getTimestamp(a);
+      const timeB = getTimestamp(b);
+
+      // If both have timestamps, sort by time (ascending - oldest first)
+      if (timeA !== null && timeB !== null) {
+        if (timeA === timeB) {
+          // If times are equal, use id as tiebreaker
+          const idA = (a as any).id ?? (a as any)._id ?? '';
+          const idB = (b as any).id ?? (b as any)._id ?? '';
+          return idA.localeCompare(idB);
+        }
+        return timeA - timeB;
+      }
+
+      // If only one has a timestamp, prioritize the one with timestamp
+      // (messages with timestamps are real, messages without might be optimistic/placeholder)
+      if (timeA !== null) return -1; // a comes first
+      if (timeB !== null) return 1; // b comes first
+
+      // If neither has a timestamp, use id as fallback
+      // This shouldn't happen for real messages from the backend, but handles edge cases
+      const idA = (a as any).id ?? (a as any)._id ?? '';
+      const idB = (b as any).id ?? (b as any)._id ?? '';
+      return idA.localeCompare(idB);
+    });
+
+    return sorted;
   }, [results, optimisticUserMessage]);
 
   // Check if assistant message is complete
@@ -150,7 +260,15 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
     setOptimisticUserMessage(userMessage);
     setIsSubmitting(true);
     try {
-      if (!threadId) {
+      // Check if we have a threadId, or if there's an existing thread we should use
+      let currentThreadId = threadId;
+      if (!currentThreadId && recipeThreads && recipeThreads.length > 0) {
+        // Use the most recent thread if one exists
+        currentThreadId = recipeThreads[0].threadId;
+        setThreadId(currentThreadId);
+      }
+
+      if (!currentThreadId) {
         // Create new thread with recipe context
         const result = await createRecipeThread({
           recipeId,
@@ -160,7 +278,7 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
       } else {
         // Send message to existing thread with recipe context
         await sendRecipeMessage({
-          threadId,
+          threadId: currentThreadId,
           recipeId,
           prompt: userMessage,
         });
@@ -180,39 +298,49 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
     isAssistantMessageComplete,
     shouldShowLoadingIndicator,
     handleSubmit,
+    threadId, // Export threadId so it can be used to filter proposals
   };
 }
 
-export function useRecipeChatProposals(recipeId: Id<'recipes'>) {
+export function useRecipeChatProposals(
+  recipeId: Id<'recipes'>,
+  threadId: string | null,
+) {
   const [isProcessingProposals, setIsProcessingProposals] = useState(false);
 
   const applyProposal = useMutation(api.proposals.applyProposal);
   const rejectProposal = useMutation(api.proposals.rejectProposal);
 
-  // Get pending proposals
-  const pendingProposals = useQuery(api.proposals.listProposals, {
+  // Get pending proposals for this recipe
+  const allPendingProposals = useQuery(api.proposals.listProposals, {
     recipeId,
     status: 'pending',
   });
 
-  // Calculate proposal counts by section
+  // Filter proposals by threadId - only show proposals from the current thread
+  const pendingProposals = useMemo(() => {
+    if (!allPendingProposals || !threadId) return undefined;
+    return allPendingProposals.filter((p) => p.threadId === threadId);
+  }, [allPendingProposals, threadId]);
+
+  // Calculate proposal counts by section based on actual operations
   const proposalCounts = useMemo(
     () => ({
       ingredients:
-        pendingProposals?.filter(
-          (p) => p.category === 'ingredient' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'ingredient'),
         ).length ?? 0,
       steps:
-        pendingProposals?.filter(
-          (p) => p.category === 'step' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'step'),
         ).length ?? 0,
       metadata:
-        pendingProposals?.filter(
-          (p) => p.category === 'metadata' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'metadata'),
         ).length ?? 0,
       notes:
-        pendingProposals?.filter(
-          (p) => p.category === 'note' || p.category === 'mixed',
+        pendingProposals?.filter((p) =>
+          p.operations.some((op) => op.target === 'note'),
         ).length ?? 0,
     }),
     [pendingProposals],

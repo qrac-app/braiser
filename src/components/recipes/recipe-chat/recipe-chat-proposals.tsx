@@ -55,7 +55,7 @@ export function RecipeChatProposals({
           <Badge
             variant="secondary"
             className="cursor-pointer hover:bg-primary/20"
-            onClick={() => onSectionClick('metadata')}
+            onClick={() => onSectionClick('about')}
           >
             About ({proposalCounts.metadata})
           </Badge>

@@ -106,6 +106,24 @@ export const sendRecipeMessage = action({
 
       const userId = await getAuthenticatedUserId(ctx);
 
+      // Validate thread→recipe linkage before continuing
+      const threadRecipe = await ctx.runQuery(
+        api.recipeThreads.getRecipeForThread,
+        {
+          threadId: args.threadId,
+        },
+      );
+
+      if (!threadRecipe) {
+        throw new Error(`Thread ${args.threadId} is not linked to any recipe.`);
+      }
+
+      if (threadRecipe.recipeId !== args.recipeId) {
+        throw new Error(
+          `Thread ${args.threadId} is linked to recipe ${threadRecipe.recipeId}, but the request specified recipe ${args.recipeId}.`,
+        );
+      }
+
       // Continue thread
       const { thread } = await recipeAgent.continueThread(ctx, {
         threadId: args.threadId,

@@ -57,7 +57,7 @@ export function RecipeChat({
   // Map proposal section keys to actual tab IDs
   const sectionToTabMap: Record<string, string> = {
     steps: 'instructions',
-    metadata: 'about',
+    about: 'about',
   };
 
   const handleSectionClick = (section: string) => {

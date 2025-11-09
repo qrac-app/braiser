@@ -770,6 +770,7 @@ Extract all recipe information and structure it according to the schema. If the 
           title: extractedRecipe.title,
           description: extractedRecipe.description,
           metadata: extractedRecipe.recipeMetadata,
+          sourceUrl: args.url,
         },
       );
 

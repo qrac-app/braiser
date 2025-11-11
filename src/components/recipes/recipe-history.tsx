@@ -8,11 +8,11 @@ import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
 
-interface RecipeHistoryTabProps {
+interface RecipeHistoryProps {
   recipeId: Id<'recipes'>;
 }
 
-export function RecipeHistoryTab({ recipeId }: RecipeHistoryTabProps) {
+export function RecipeHistory({ recipeId }: RecipeHistoryProps) {
   const [selectedFrom, setSelectedFrom] = useState<string | null>(null);
   const [selectedTo, setSelectedTo] = useState<string | null>(null);
 

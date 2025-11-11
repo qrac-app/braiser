@@ -1,14 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, TrashIcon } from 'lucide-react';
+import { NoteItem } from './note-item';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { CardHeader, CardTitle } from '~/components/ui/card';
-import { Textarea } from '~/components/ui/textarea';
-import { cn } from '~/lib/utils';
 
 interface Note {
   id: string;
@@ -29,11 +28,23 @@ export function RecipeNotesEditor({
   notes: initialNotes,
   onSave,
 }: RecipeNotesEditorProps) {
-  const [notes, setNotes] = useState<Array<Note>>(initialNotes || []);
+  // Clone notes to avoid mutating the prop
+  const cloneNotes = (notes: Array<Note> | undefined) =>
+    (notes || []).map((n) => ({ ...n }));
+
+  const [notes, setNotes] = useState<Array<Note>>(() =>
+    cloneNotes(initialNotes),
+  );
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const updateRecipeVersion = useMutation(api.recipes.updateRecipeVersion);
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
+
+  // Reset state when initialNotes prop changes
+  useEffect(() => {
+    setNotes(cloneNotes(initialNotes));
+    setDeletedIds(new Set());
+  }, [initialNotes]);
 
   const handleAddNote = () => {
     const newNote: Note = {
@@ -76,15 +87,16 @@ export function RecipeNotesEditor({
       newNotes[newIndex],
       newNotes[index],
     ];
-    // Recalculate orders
-    newNotes.forEach((note, idx) => {
-      note.order = (idx + 1) * 100;
-    });
-    setNotes(newNotes);
+    // Recalculate orders - create new objects instead of mutating
+    const reorderedNotes = newNotes.map((note, idx) => ({
+      ...note,
+      order: (idx + 1) * 100,
+    }));
+    setNotes(reorderedNotes);
   };
 
   const handleCancel = () => {
-    setNotes(initialNotes || []);
+    setNotes(cloneNotes(initialNotes));
     setDeletedIds(new Set());
     onSave();
   };
@@ -152,48 +164,17 @@ export function RecipeNotesEditor({
 
       <ul className="space-y-2">
         {visibleNotes.map((note, index) => (
-          <li
+          <NoteItem
             key={note.id}
-            className={cn(
-              'flex items-start gap-2 p-2 border rounded-md',
-              deletedIds.has(note.id) && 'opacity-50 line-through',
-            )}
-          >
-            <div className="flex gap-1 mt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleMoveNote(note.id, 'up')}
-                disabled={index === 0}
-              >
-                <ArrowUpIcon className="h-4 w-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleMoveNote(note.id, 'down')}
-                disabled={index === visibleNotes.length - 1}
-              >
-                <ArrowDownIcon className="h-4 w-4" />
-              </Button>
-            </div>
-            <Textarea
-              value={note.content}
-              onChange={(e) => handleUpdateNote(note.id, e.target.value)}
-              placeholder="Note"
-              className="flex-1 min-h-10"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => handleDeleteNote(note.id)}
-            >
-              <TrashIcon className="h-4 w-4" />
-            </Button>
-          </li>
+            note={note}
+            index={index}
+            isDeleted={deletedIds.has(note.id)}
+            isFirst={index === 0}
+            isLast={index === visibleNotes.length - 1}
+            onUpdate={(content) => handleUpdateNote(note.id, content)}
+            onMove={(direction) => handleMoveNote(note.id, direction)}
+            onDelete={() => handleDeleteNote(note.id)}
+          />
         ))}
       </ul>
 

@@ -1,14 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, TrashIcon } from 'lucide-react';
+import { StepItem } from './step-item';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { CardHeader, CardTitle } from '~/components/ui/card';
-import { Textarea } from '~/components/ui/textarea';
-import { cn } from '~/lib/utils';
 
 interface Step {
   id: string;
@@ -29,11 +28,22 @@ export function RecipeStepsEditor({
   steps: initialSteps,
   onSave,
 }: RecipeStepsEditorProps) {
-  const [steps, setSteps] = useState<Array<Step>>(initialSteps);
+  // Clone steps to avoid mutating the prop
+  const cloneSteps = (steps: Array<Step>) => steps.map((s) => ({ ...s }));
+
+  const [steps, setSteps] = useState<Array<Step>>(() =>
+    cloneSteps(initialSteps),
+  );
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const updateRecipeVersion = useMutation(api.recipes.updateRecipeVersion);
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
+
+  // Reset state when initialSteps prop changes
+  useEffect(() => {
+    setSteps(cloneSteps(initialSteps));
+    setDeletedIds(new Set());
+  }, [initialSteps]);
 
   const handleAddStep = () => {
     const newStep: Step = {
@@ -76,15 +86,16 @@ export function RecipeStepsEditor({
       newSteps[newIndex],
       newSteps[index],
     ];
-    // Recalculate orders
-    newSteps.forEach((step, idx) => {
-      step.order = (idx + 1) * 100;
-    });
-    setSteps(newSteps);
+    // Recalculate orders - create new objects instead of mutating
+    const reorderedSteps = newSteps.map((step, idx) => ({
+      ...step,
+      order: (idx + 1) * 100,
+    }));
+    setSteps(reorderedSteps);
   };
 
   const handleCancel = () => {
-    setSteps(initialSteps);
+    setSteps(cloneSteps(initialSteps));
     setDeletedIds(new Set());
     onSave();
   };
@@ -152,53 +163,17 @@ export function RecipeStepsEditor({
 
       <ol className="space-y-4">
         {visibleSteps.map((step, index) => (
-          <li
+          <StepItem
             key={step.id}
-            className={cn(
-              'flex gap-4 p-2 border rounded-md',
-              deletedIds.has(step.id) && 'opacity-50 line-through',
-            )}
-          >
-            <div className="flex gap-1 mt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleMoveStep(step.id, 'up')}
-                disabled={index === 0}
-              >
-                <ArrowUpIcon className="h-4 w-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleMoveStep(step.id, 'down')}
-                disabled={index === visibleSteps.length - 1}
-              >
-                <ArrowDownIcon className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="flex-1 flex gap-2">
-              <span className="font-semibold text-muted-foreground shrink-0">
-                {index + 1}.
-              </span>
-              <Textarea
-                value={step.content}
-                onChange={(e) => handleUpdateStep(step.id, e.target.value)}
-                placeholder={`Step ${index + 1}`}
-                className="flex-1 min-h-10"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleDeleteStep(step.id)}
-              >
-                <TrashIcon className="h-4 w-4" />
-              </Button>
-            </div>
-          </li>
+            step={step}
+            index={index}
+            isDeleted={deletedIds.has(step.id)}
+            isFirst={index === 0}
+            isLast={index === visibleSteps.length - 1}
+            onUpdate={(content) => handleUpdateStep(step.id, content)}
+            onMove={(direction) => handleMoveStep(step.id, direction)}
+            onDelete={() => handleDeleteStep(step.id)}
+          />
         ))}
       </ol>
 

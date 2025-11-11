@@ -1,20 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  EditIcon,
-  PlusIcon,
-  TrashIcon,
-} from 'lucide-react';
+import { PlusIcon, TrashIcon } from 'lucide-react';
+import { IngredientItem } from './ingredient-item';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { CardHeader, CardTitle } from '~/components/ui/card';
-import { Input } from '~/components/ui/input';
-import { cn } from '~/lib/utils';
 
 interface Ingredient {
   id: string;
@@ -37,13 +30,25 @@ export function RecipeIngredientsEditor({
   ingredients: initialIngredients,
   onSave,
 }: RecipeIngredientsEditorProps) {
-  const [ingredients, setIngredients] =
-    useState<Array<Ingredient>>(initialIngredients);
+  // Clone ingredients to avoid mutating the prop
+  const cloneIngredients = (ingredients: Array<Ingredient>) =>
+    ingredients.map((i) => ({ ...i }));
+
+  const [ingredients, setIngredients] = useState<Array<Ingredient>>(() =>
+    cloneIngredients(initialIngredients),
+  );
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const updateRecipeVersion = useMutation(api.recipes.updateRecipeVersion);
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
+
+  // Reset state when initialIngredients prop changes
+  useEffect(() => {
+    setIngredients(cloneIngredients(initialIngredients));
+    setDeletedIds(new Set());
+    setEditingId(null);
+  }, [initialIngredients]);
 
   const handleAddIngredient = () => {
     const newIngredient: Ingredient = {
@@ -96,15 +101,16 @@ export function RecipeIngredientsEditor({
       newIngredients[newIndex],
       newIngredients[index],
     ];
-    // Recalculate orders
-    newIngredients.forEach((ing, idx) => {
-      ing.order = (idx + 1) * 100;
-    });
-    setIngredients(newIngredients);
+    // Recalculate orders - create new objects instead of mutating
+    const reorderedIngredients = newIngredients.map((ing, idx) => ({
+      ...ing,
+      order: (idx + 1) * 100,
+    }));
+    setIngredients(reorderedIngredients);
   };
 
   const handleCancel = () => {
-    setIngredients(initialIngredients);
+    setIngredients(cloneIngredients(initialIngredients));
     setDeletedIds(new Set());
     setEditingId(null);
     onSave();
@@ -178,102 +184,24 @@ export function RecipeIngredientsEditor({
       </CardHeader>
 
       <ul className="space-y-2">
-        {visibleIngredients.map((ing, index) => {
-          const isEditing = editingId === ing.id;
-          return (
-            <li
-              key={ing.id}
-              className={cn(
-                'flex items-start gap-2 p-2 border rounded-md',
-                isEditing && 'bg-muted',
-                deletedIds.has(ing.id) && 'opacity-50 line-through',
-              )}
-            >
-              <div className="flex gap-1 mt-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleMoveIngredient(ing.id, 'up')}
-                  disabled={index === 0}
-                >
-                  <ArrowUpIcon className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleMoveIngredient(ing.id, 'down')}
-                  disabled={index === visibleIngredients.length - 1}
-                >
-                  <ArrowDownIcon className="h-4 w-4" />
-                </Button>
-              </div>
-              {isEditing ? (
-                <div className="flex-1 grid grid-cols-3 gap-2">
-                  <Input
-                    placeholder="Amount"
-                    value={ing.amount || ''}
-                    onChange={(e) =>
-                      handleUpdateIngredient(ing.id, 'amount', e.target.value)
-                    }
-                    autoFocus
-                  />
-                  <Input
-                    placeholder="Unit"
-                    value={ing.unit || ''}
-                    onChange={(e) =>
-                      handleUpdateIngredient(ing.id, 'unit', e.target.value)
-                    }
-                  />
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="Name"
-                      value={ing.name}
-                      onChange={(e) =>
-                        handleUpdateIngredient(ing.id, 'name', e.target.value)
-                      }
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setEditingId(null)}
-                    >
-                      Done
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex-1 flex gap-2 items-center">
-                  <span className="flex-1">
-                    {ing.amount || ''}
-                    {ing.amount && ing.unit ? ' ' : ''}
-                    {ing.unit || ''}
-                    {(ing.amount || ing.unit) && ing.name ? ' ' : ''}
-                    {ing.name || 'Click to edit'}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setEditingId(ing.id)}
-                  >
-                    <EditIcon className="h-4 w-4" />
-                  </Button>
-                </div>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleDeleteIngredient(ing.id)}
-              >
-                <TrashIcon className="h-4 w-4" />
-              </Button>
-            </li>
-          );
-        })}
+        {visibleIngredients.map((ing, index) => (
+          <IngredientItem
+            key={ing.id}
+            ingredient={ing}
+            index={index}
+            isEditing={editingId === ing.id}
+            isDeleted={deletedIds.has(ing.id)}
+            isFirst={index === 0}
+            isLast={index === visibleIngredients.length - 1}
+            onUpdate={(field, value) =>
+              handleUpdateIngredient(ing.id, field, value)
+            }
+            onMove={(direction) => handleMoveIngredient(ing.id, direction)}
+            onDelete={() => handleDeleteIngredient(ing.id)}
+            onStartEdit={() => setEditingId(ing.id)}
+            onStopEdit={() => setEditingId(null)}
+          />
+        ))}
       </ul>
 
       {deletedIngredients.length > 0 && (

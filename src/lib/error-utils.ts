@@ -68,10 +68,13 @@ export function isTransientError(error: string | Error): boolean {
     errorLower.includes('429') ||
     errorLower.includes('rate limit') ||
     errorLower.includes('resource exhausted') ||
+    errorLower.includes('quota exceeded') ||
+    errorLower.includes('quota') ||
     errorLower.includes('network') ||
     errorLower.includes('timeout') ||
     errorLower.includes('econnreset') ||
     errorLower.includes('etimedout') ||
+    errorLower.includes('fetch failed') ||
     errorLower.includes('503') ||
     errorLower.includes('service unavailable') ||
     errorLower.includes('temporarily unavailable')

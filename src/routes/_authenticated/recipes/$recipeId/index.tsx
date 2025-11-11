@@ -7,12 +7,12 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import type { ImperativePanelHandle } from 'react-resizable-panels';
 import type { Id } from '@convex/_generated/dataModel';
 import { CollaboratorsList } from '~/components/recipes/collaborators-list';
-import { RecipeChat } from '~/components/recipes/recipe-chat/recipe-chat';
+import { RecipeChat } from '~/components/recipes/recipe-chat';
 import { RecipeDiffView } from '~/components/recipes/recipe-diff-view';
 import { RecipeHeader } from '~/components/recipes/recipe-header';
-import { RecipeHistoryTab } from '~/components/recipes/recipe-history-tab';
+import { RecipeHistory } from '~/components/recipes/recipe-history';
 import { RecipePageLayout } from '~/components/recipes/recipe-page-layout';
-import { RecipeAboutTab } from '~/components/recipes/recipe-about-tab';
+import { RecipeAbout } from '~/components/recipes/recipe-about';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
@@ -197,7 +197,7 @@ function RecipeDetail() {
                   value="about"
                   className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
                 >
-                  <RecipeAboutTab
+                  <RecipeAbout
                     recipe={recipe}
                     currentVersion={currentVersion}
                   />
@@ -254,7 +254,7 @@ function RecipeDetail() {
                   value="history"
                   className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
                 >
-                  <RecipeHistoryTab recipeId={recipeId as Id<'recipes'>} />
+                  <RecipeHistory recipeId={recipeId as Id<'recipes'>} />
                 </TabsContent>
               </Tabs>
             </div>

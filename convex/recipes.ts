@@ -630,6 +630,108 @@ export const searchRecipes = query({
 });
 
 /**
+ * Get the next version number for a recipe
+ */
+async function getNextVersionNumber(
+  ctx: any,
+  recipeId: Id<'recipes'>,
+): Promise<number> {
+  const latestVersion = await ctx.db
+    .query('recipeVersions')
+    .withIndex('by_recipe', (q: any) => q.eq('recipeId', recipeId))
+    .order('desc')
+    .first();
+
+  return latestVersion ? latestVersion.versionNumber + 1 : 1;
+}
+
+/**
+ * Update recipe version directly (bypassing proposals)
+ *
+ * This mutation allows manual editing of recipe content by creating a new version
+ * with the updated ingredients, steps, notes, and version metadata.
+ */
+export const updateRecipeVersion = mutation({
+  args: {
+    recipeId: v.id('recipes'),
+    ingredients: v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        amount: v.optional(v.string()),
+        unit: v.optional(v.string()),
+        order: v.number(),
+      }),
+    ),
+    steps: v.array(
+      v.object({
+        id: v.string(),
+        content: v.string(),
+        order: v.number(),
+      }),
+    ),
+    notes: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+    ),
+    metadata: v.optional(
+      v.object({
+        servings: v.optional(v.number()),
+        prepTime: v.optional(v.number()),
+        cookTime: v.optional(v.number()),
+      }),
+    ),
+  },
+  returns: v.object({
+    versionId: v.id('recipeVersions'),
+  }),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkEditPermission(ctx, args.recipeId, userId);
+
+    const recipe = await ctx.db.get(args.recipeId);
+    if (!recipe) {
+      throw new Error('Recipe not found');
+    }
+
+    if (!recipe.currentVersionId) {
+      throw new Error('Recipe has no current version');
+    }
+
+    const now = Date.now();
+    const nextVersionNumber = await getNextVersionNumber(ctx, args.recipeId);
+
+    // Create new version
+    const versionId = await ctx.db.insert('recipeVersions', {
+      recipeId: args.recipeId,
+      versionNumber: nextVersionNumber,
+      createdBy: userId,
+      createdAt: now,
+      parentVersionId: recipe.currentVersionId,
+      changeType: 'edit',
+      changeDescription: 'Manual edit',
+      ingredients: args.ingredients,
+      steps: args.steps,
+      notes: args.notes,
+      metadata: args.metadata,
+    });
+
+    // Update recipe with new current version
+    await ctx.db.patch(args.recipeId, {
+      currentVersionId: versionId,
+      updatedAt: now,
+    });
+
+    return { versionId };
+  },
+});
+
+/**
  * Update recipe-level metadata (non-versioned fields)
  *
  * This mutation updates recipe-level metadata: tags, cuisine, difficulty.

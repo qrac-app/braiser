@@ -126,7 +126,7 @@ export function CollaboratorsList({ recipeId }: CollaboratorsListProps) {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="userId">User ID</Label>
                 <Input
                   id="userId"
@@ -138,7 +138,7 @@ export function CollaboratorsList({ recipeId }: CollaboratorsListProps) {
                   Note: In a real app, you'd search by email/name
                 </p>
               </div>
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="role">Role</Label>
                 <Select
                   value={selectedRole}

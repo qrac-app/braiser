@@ -134,7 +134,7 @@ export function RecipeHeader({
             variant="outline"
             size="sm"
             onClick={onShowChat}
-            className="flex items-center gap-2 shrink-0 ml-auto"
+            className="flex items-center gap-2 shrink-0 ml-auto animate-in slide-in-from-right-5 fade-in-0 duration-300"
           >
             <Sparkles className="h-4 w-4" />
             Recipe Assistant

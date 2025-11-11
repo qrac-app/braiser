@@ -112,7 +112,13 @@ export function RecipeNotesEditor({
   };
 
   const handleSave = async () => {
-    if (!currentVersion || !currentVersionId) return;
+    if (!currentVersion || !currentVersionId) {
+      toast.warning('Cannot save notes', {
+        description:
+          "This recipe doesn't have a version yet. Please wait for the recipe to load or add ingredients first.",
+      });
+      return;
+    }
 
     // Filter out deleted notes and empty ones
     const validNotes = notes
@@ -170,7 +176,7 @@ export function RecipeNotesEditor({
               variant="default"
               size="sm"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || !currentVersion || !currentVersionId}
             >
               {isSaving ? 'Saving...' : 'Save'}
             </Button>

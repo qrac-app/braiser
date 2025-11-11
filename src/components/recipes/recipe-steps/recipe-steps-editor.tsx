@@ -111,7 +111,13 @@ export function RecipeStepsEditor({
   };
 
   const handleSave = async () => {
-    if (!currentVersion || !currentVersionId) return;
+    if (!currentVersion || !currentVersionId) {
+      toast.warning('Cannot save steps', {
+        description:
+          "This recipe doesn't have a version yet. Please wait for the recipe to load or add ingredients first.",
+      });
+      return;
+    }
 
     // Filter out deleted steps and empty ones
     const validSteps = steps
@@ -169,7 +175,7 @@ export function RecipeStepsEditor({
               variant="default"
               size="sm"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || !currentVersion || !currentVersionId}
             >
               {isSaving ? 'Saving...' : 'Save'}
             </Button>

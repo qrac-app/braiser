@@ -41,7 +41,7 @@ export const Route = createRootRouteWithContext<{
       {
         rel: 'icon',
         type: 'image/svg+xml',
-        href: '/cooking-pot.svg',
+        href: '/braiser-favicon.svg',
       },
       { rel: 'manifest', href: '/site.webmanifest', color: '#fffff' },
     ],

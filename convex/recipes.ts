@@ -254,6 +254,8 @@ export const getRecipe = query({
         }),
       ),
       sourceUrl: v.optional(v.string()),
+      images: v.optional(v.array(v.id('recipeImages'))),
+      primaryImageId: v.optional(v.id('recipeImages')),
     }),
     v.null(),
   ),
@@ -475,6 +477,7 @@ async function fetchRecipesByIds(
     createdAt: number;
     updatedAt: number;
     visibility: 'private' | 'shared' | 'public';
+    primaryImageId?: Id<'recipeImages'>;
   }>
 > {
   if (recipeIds.length === 0) {
@@ -495,6 +498,7 @@ async function fetchRecipesByIds(
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
       visibility: r.visibility,
+      primaryImageId: r.primaryImageId,
     }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -515,6 +519,7 @@ async function getUserAccessibleRecipes(
     createdAt: number;
     updatedAt: number;
     visibility: 'private' | 'shared' | 'public';
+    primaryImageId?: Id<'recipeImages'>;
   }>
 > {
   // Get recipe IDs created by user (indexed query)
@@ -574,6 +579,7 @@ export const listRecipes = query({
         v.literal('shared'),
         v.literal('public'),
       ),
+      primaryImageId: v.optional(v.id('recipeImages')),
     }),
   ),
   handler: async (ctx) => {
@@ -602,6 +608,7 @@ export const searchRecipes = query({
         v.literal('shared'),
         v.literal('public'),
       ),
+      primaryImageId: v.optional(v.id('recipeImages')),
     }),
   ),
   handler: async (ctx, args) => {

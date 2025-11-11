@@ -1,6 +1,6 @@
 import { api } from '@convex/_generated/api';
-import { useMutation } from 'convex/react';
-import { ClockIcon, Sparkles } from 'lucide-react';
+import { useAction, useMutation } from 'convex/react';
+import { ClockIcon, Loader2Icon, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
@@ -32,6 +32,9 @@ export function RecipeHeader({
   const [titleError, setTitleError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const updateRecipeMetadata = useMutation(api.recipes.updateRecipeMetadata);
+  const getImageUrl = useAction(api.recipeImages.getImageUrl);
+  const [primaryImageUrl, setPrimaryImageUrl] = useState<string | null>(null);
+  const [isLoadingImage, setIsLoadingImage] = useState(false);
 
   // Sync title value when recipe changes
   useEffect(() => {
@@ -57,6 +60,27 @@ export function RecipeHeader({
       return () => clearTimeout(timer);
     }
   }, [titleError]);
+
+  // Fetch primary image URL
+  useEffect(() => {
+    if (!recipe.primaryImageId) {
+      setPrimaryImageUrl(null);
+      setIsLoadingImage(false);
+      return;
+    }
+
+    setIsLoadingImage(true);
+    getImageUrl({ imageId: recipe.primaryImageId })
+      .then((url) => {
+        setPrimaryImageUrl(url);
+        setIsLoadingImage(false);
+      })
+      .catch((error) => {
+        console.error('Failed to load primary image:', error);
+        setPrimaryImageUrl(null);
+        setIsLoadingImage(false);
+      });
+  }, [recipe.primaryImageId, getImageUrl]);
 
   const handleTitleClick = () => {
     setTitleValue(recipe.title);
@@ -117,55 +141,74 @@ export function RecipeHeader({
 
   return (
     <div className="sticky top-0 z-10 bg-background pb-3 mb-3 shrink-0 -mx-4 px-4">
-      <div className="flex items-center gap-3 mb-2">
-        {isEditingTitle ? (
-          <Input
-            ref={titleInputRef}
-            value={titleValue}
-            onChange={(e) => setTitleValue(e.target.value)}
-            onBlur={handleTitleSave}
-            onKeyDown={handleTitleKeyDown}
-            disabled={isSaving}
-            className="text-4xl font-bold h-auto py-2 px-3 md:text-4xl w-auto min-w-[200px]"
-          />
-        ) : (
-          <h1
-            className="text-4xl font-bold cursor-pointer hover:opacity-80 transition-opacity w-fit"
-            onClick={handleTitleClick}
-            title="Click to edit title"
-          >
-            {recipe.title}
-          </h1>
+      <div className="flex items-start gap-4">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 mb-2">
+            {isEditingTitle ? (
+              <Input
+                ref={titleInputRef}
+                value={titleValue}
+                onChange={(e) => setTitleValue(e.target.value)}
+                onBlur={handleTitleSave}
+                onKeyDown={handleTitleKeyDown}
+                disabled={isSaving}
+                className="text-4xl font-bold h-auto py-2 px-3 md:text-4xl w-auto min-w-[200px]"
+              />
+            ) : (
+              <h1
+                className="text-4xl font-bold cursor-pointer hover:opacity-80 transition-opacity w-fit"
+                onClick={handleTitleClick}
+                title="Click to edit title"
+              >
+                {recipe.title}
+              </h1>
+            )}
+            {showChatButton && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onShowChat}
+                className="flex items-center gap-2 shrink-0 ml-auto animate-in slide-in-from-right-5 fade-in-0 duration-300"
+              >
+                <Sparkles className="h-4 w-4" />
+                Recipe Assistant
+              </Button>
+            )}
+          </div>
+          {titleError && (
+            <Alert variant="destructive" className="mb-2">
+              <AlertTitle>Error</AlertTitle>
+              <AlertDescription>{titleError}</AlertDescription>
+            </Alert>
+          )}
+          {recipe.description && (
+            <p className="text-muted-foreground text-lg mb-1">
+              {recipe.description}
+            </p>
+          )}
+          <div className="flex gap-4 items-center text-sm text-muted-foreground">
+            <Badge variant="outline">{recipe.visibility}</Badge>
+            <span className="flex items-center gap-1">
+              <ClockIcon className="h-4 w-4" />
+              Updated {new Date(recipe.updatedAt).toLocaleDateString()}
+            </span>
+          </div>
+        </div>
+        {/* Primary Image - Right side, limited size */}
+        {primaryImageUrl && (
+          <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 overflow-hidden rounded-lg bg-muted">
+            <img
+              src={primaryImageUrl}
+              alt={recipe.title}
+              className="h-full w-full object-cover"
+            />
+          </div>
         )}
-        {showChatButton && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onShowChat}
-            className="flex items-center gap-2 shrink-0 ml-auto animate-in slide-in-from-right-5 fade-in-0 duration-300"
-          >
-            <Sparkles className="h-4 w-4" />
-            Recipe Assistant
-          </Button>
+        {isLoadingImage && (
+          <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center rounded-lg bg-muted">
+            <Loader2Icon className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
         )}
-      </div>
-      {titleError && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertTitle>Error</AlertTitle>
-          <AlertDescription>{titleError}</AlertDescription>
-        </Alert>
-      )}
-      {recipe.description && (
-        <p className="text-muted-foreground text-lg mb-4">
-          {recipe.description}
-        </p>
-      )}
-      <div className="flex gap-4 items-center text-sm text-muted-foreground">
-        <Badge variant="outline">{recipe.visibility}</Badge>
-        <span className="flex items-center gap-1">
-          <ClockIcon className="h-4 w-4" />
-          Updated {new Date(recipe.updatedAt).toLocaleDateString()}
-        </span>
       </div>
     </div>
   );

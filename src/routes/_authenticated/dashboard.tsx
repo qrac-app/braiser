@@ -1,8 +1,9 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
-import { Authenticated, useMutation, useQuery } from 'convex/react';
-import { useState } from 'react';
+import { Authenticated, useAction, useMutation, useQuery } from 'convex/react';
+import { useEffect, useState } from 'react';
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
+import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import {
   Card,
@@ -31,6 +32,37 @@ function Dashboard() {
 
   const recipes = useQuery(api.recipes.listRecipes, {});
   const createRecipe = useMutation(api.recipes.createRecipe);
+  const getImageUrl = useAction(api.recipeImages.getImageUrl);
+  const [imageUrls, setImageUrls] = useState<Map<Id<'recipes'>, string | null>>(
+    new Map(),
+  );
+
+  // Fetch primary image URLs for recipes
+  useEffect(() => {
+    if (!recipes) return;
+
+    const fetchImageUrls = async () => {
+      const urlMap = new Map<Id<'recipes'>, string | null>();
+      const promises = recipes
+        .filter((recipe) => recipe.primaryImageId)
+        .map(async (recipe) => {
+          try {
+            const url = await getImageUrl({
+              imageId: recipe.primaryImageId!,
+            });
+            urlMap.set(recipe._id, url);
+          } catch (error) {
+            console.error('Failed to load image URL:', error);
+            urlMap.set(recipe._id, null);
+          }
+        });
+
+      await Promise.all(promises);
+      setImageUrls(urlMap);
+    };
+
+    fetchImageUrls();
+  }, [recipes, getImageUrl]);
 
   const handleCreateRecipe = async () => {
     if (isCreating) return;
@@ -111,8 +143,26 @@ function Dashboard() {
                   key={recipe._id}
                   to="/recipes/$recipeId"
                   params={{ recipeId: recipe._id }}
+                  search={{ tab: 'about' }}
                 >
-                  <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer">
+                  <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer overflow-hidden">
+                    <div className="aspect-video w-full overflow-hidden bg-muted">
+                      {imageUrls.get(recipe._id) ? (
+                        <img
+                          src={imageUrls.get(recipe._id)!}
+                          alt={recipe.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="h-full w-full flex items-center justify-center text-muted-foreground">
+                          <img
+                            src="/soup.svg"
+                            alt="Default recipe image"
+                            className="h-16 w-16"
+                          />
+                        </div>
+                      )}
+                    </div>
                     <CardHeader>
                       <div className="flex justify-between items-start">
                         <CardTitle className="line-clamp-2 leading-tight">

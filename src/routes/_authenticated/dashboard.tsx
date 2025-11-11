@@ -1,7 +1,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Authenticated, useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
-import { PlusIcon } from 'lucide-react';
+import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
 import { Button } from '~/components/ui/button';
 import {
@@ -12,6 +12,13 @@ import {
   CardTitle,
 } from '~/components/ui/card';
 import { Badge } from '~/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu';
+import { CreateRecipeDialog } from '~/components/recipes/create-recipe-dialog';
 
 export const Route = createFileRoute('/_authenticated/dashboard')({
   component: Dashboard,
@@ -20,6 +27,7 @@ export const Route = createFileRoute('/_authenticated/dashboard')({
 function Dashboard() {
   const navigate = useNavigate();
   const [isCreating, setIsCreating] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
   const recipes = useQuery(api.recipes.listRecipes, {});
   const createRecipe = useMutation(api.recipes.createRecipe);
@@ -45,10 +53,23 @@ function Dashboard() {
       <main className="min-h-screen p-8">
         <div className="max-w-6xl mx-auto">
           <div className="flex justify-end items-center mb-8">
-            <Button onClick={handleCreateRecipe} disabled={isCreating}>
-              <PlusIcon className="mr-2 h-4 w-4" />
-              Create Recipe
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button disabled={isCreating}>
+                  <PlusIcon className="mr-2 h-4 w-4" />
+                  Create Recipe
+                  <ChevronDownIcon className="ml-2 h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={handleCreateRecipe}>
+                  Create Empty Recipe
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setIsCreateDialogOpen(true)}>
+                  Create Recipe with Form
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {recipes === undefined ? (
@@ -62,10 +83,25 @@ function Dashboard() {
                 <p className="text-muted-foreground mb-4">
                   Create your first recipe to get started
                 </p>
-                <Button onClick={handleCreateRecipe} disabled={isCreating}>
-                  <PlusIcon className="mr-2 h-4 w-4" />
-                  Create Recipe
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button disabled={isCreating}>
+                      <PlusIcon className="mr-2 h-4 w-4" />
+                      Create Recipe
+                      <ChevronDownIcon className="ml-2 h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={handleCreateRecipe}>
+                      Create Empty Recipe
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setIsCreateDialogOpen(true)}
+                    >
+                      Create Recipe with Form
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </CardContent>
             </Card>
           ) : (
@@ -79,7 +115,7 @@ function Dashboard() {
                   <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer">
                     <CardHeader>
                       <div className="flex justify-between items-start">
-                        <CardTitle className="line-clamp-2">
+                        <CardTitle className="line-clamp-2 leading-tight">
                           {recipe.title}
                         </CardTitle>
                         <Badge
@@ -95,7 +131,7 @@ function Dashboard() {
                         </Badge>
                       </div>
                       {recipe.description && (
-                        <CardDescription className="line-clamp-2">
+                        <CardDescription className="line-clamp-2 leading-snug">
                           {recipe.description}
                         </CardDescription>
                       )}
@@ -112,6 +148,10 @@ function Dashboard() {
             </div>
           )}
         </div>
+        <CreateRecipeDialog
+          open={isCreateDialogOpen}
+          onOpenChange={setIsCreateDialogOpen}
+        />
       </main>
     </Authenticated>
   );

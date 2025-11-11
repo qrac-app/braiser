@@ -33,6 +33,8 @@ export function RecipeChat({
     isAssistantMessageComplete,
     shouldShowLoadingIndicator,
     handleSubmit,
+    handleRetry,
+    lastFailedMessage,
     threadId,
   } = useRecipeChatMessages(recipeId);
 
@@ -48,11 +50,6 @@ export function RecipeChat({
   const recipe = useQuery(api.recipes.getRecipe, {
     recipeId,
   });
-
-  const handleClear = () => {
-    // Placeholder - will clear conversation history
-    console.log('Clear conversation history');
-  };
 
   // Map proposal section keys to actual tab IDs
   const sectionToTabMap: Record<string, string> = {
@@ -74,7 +71,7 @@ export function RecipeChat({
         !isVisible && 'opacity-0',
       )}
     >
-      <RecipeChatHeader onHide={onHide} onClear={handleClear} />
+      <RecipeChatHeader onHide={onHide} />
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <RecipeChatMessages
@@ -82,6 +79,8 @@ export function RecipeChat({
           isSubmitting={isSubmitting}
           shouldShowLoadingIndicator={shouldShowLoadingIndicator}
           sourceUrl={recipe?.sourceUrl}
+          onRetry={handleRetry}
+          lastFailedMessage={lastFailedMessage}
         />
 
         {pendingProposals &&

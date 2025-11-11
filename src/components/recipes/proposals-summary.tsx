@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, XIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
 import { Button } from '~/components/ui/button';
@@ -13,6 +14,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '~/components/ui/collapsible';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface ProposalsSummaryProps {
   recipeId: Id<'recipes'>;
@@ -89,6 +91,11 @@ function ProposalSummaryItem({
       await applyProposal({ proposalId });
     } catch (error) {
       console.error('Failed to apply proposal:', error);
+      toast.error('Failed to apply proposal', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -101,6 +108,11 @@ function ProposalSummaryItem({
       await rejectProposal({ proposalId });
     } catch (error) {
       console.error('Failed to reject proposal:', error);
+      toast.error('Failed to reject proposal', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }

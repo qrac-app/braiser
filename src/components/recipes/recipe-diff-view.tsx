@@ -1,10 +1,16 @@
 'use client';
 
+import { useState } from 'react';
 import { useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import { EditIcon } from 'lucide-react';
 import { OperationControls } from './operation-controls';
+import { RecipeIngredientsEditor } from './recipe-ingredients';
+import { RecipeStepsEditor } from './recipe-steps';
+import { RecipeNotesEditor } from './recipe-notes';
 import type { Id } from '@convex/_generated/dataModel';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
+import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
 
 interface RecipeDiffViewProps {
@@ -18,9 +24,15 @@ export function RecipeDiffView({
   section = 'all',
   activeTab,
 }: RecipeDiffViewProps) {
+  const [isEditingIngredients, setIsEditingIngredients] = useState(false);
+  const [isEditingSteps, setIsEditingSteps] = useState(false);
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+
   const proposedState = useQuery(api.proposals.getProposedRecipeState, {
     recipeId,
   });
+  const recipe = useQuery(api.recipes.getRecipe, { recipeId });
+  const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
 
   if (proposedState === undefined) {
     return (
@@ -152,11 +164,47 @@ export function RecipeDiffView({
       {/* Ingredients */}
       {showIngredients && (
         <>
-          {mergedIngredients.length > 0 || hasPendingChanges ? (
+          {isEditingIngredients && currentVersion ? (
+            <Card>
+              <CardContent>
+                <RecipeIngredientsEditor
+                  recipeId={recipeId}
+                  currentVersionId={recipe?.currentVersionId}
+                  ingredients={currentVersion.ingredients}
+                  onComplete={() => setIsEditingIngredients(false)}
+                />
+              </CardContent>
+            </Card>
+          ) : mergedIngredients.length > 0 || hasPendingChanges ? (
             <Card>
               {activeTab !== 'ingredients' && (
                 <CardHeader>
-                  <CardTitle>Ingredients</CardTitle>
+                  <div className="flex items-center justify-between">
+                    <CardTitle>Ingredients</CardTitle>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingIngredients(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  </div>
+                </CardHeader>
+              )}
+              {activeTab === 'ingredients' && (
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle>Ingredients</CardTitle>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingIngredients(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  </div>
                 </CardHeader>
               )}
               <CardContent>
@@ -238,6 +286,21 @@ export function RecipeDiffView({
             </Card>
           ) : (
             <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Ingredients</CardTitle>
+                  {currentVersion && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingIngredients(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  )}
+                </div>
+              </CardHeader>
               <CardContent className="py-12 text-center">
                 <p className="text-muted-foreground">
                   No ingredients available yet.
@@ -251,11 +314,47 @@ export function RecipeDiffView({
       {/* Steps */}
       {showSteps && (
         <>
-          {mergedSteps.length > 0 || hasPendingChanges ? (
+          {isEditingSteps && currentVersion ? (
+            <Card>
+              <CardContent>
+                <RecipeStepsEditor
+                  recipeId={recipeId}
+                  currentVersionId={recipe?.currentVersionId}
+                  steps={currentVersion.steps}
+                  onComplete={() => setIsEditingSteps(false)}
+                />
+              </CardContent>
+            </Card>
+          ) : mergedSteps.length > 0 || hasPendingChanges ? (
             <Card>
               {activeTab !== 'instructions' && (
                 <CardHeader>
-                  <CardTitle>Instructions</CardTitle>
+                  <div className="flex items-center justify-between">
+                    <CardTitle>Instructions</CardTitle>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingSteps(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  </div>
+                </CardHeader>
+              )}
+              {activeTab === 'instructions' && (
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle>Instructions</CardTitle>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingSteps(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  </div>
                 </CardHeader>
               )}
               <CardContent>
@@ -326,6 +425,21 @@ export function RecipeDiffView({
             </Card>
           ) : (
             <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Instructions</CardTitle>
+                  {currentVersion && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingSteps(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  )}
+                </div>
+              </CardHeader>
               <CardContent className="py-12 text-center">
                 <p className="text-muted-foreground">
                   No instructions available yet.
@@ -339,10 +453,31 @@ export function RecipeDiffView({
       {/* Notes */}
       {showNotes && (
         <>
-          {mergedNotes.length > 0 || hasPendingChanges ? (
+          {isEditingNotes && currentVersion ? (
+            <Card>
+              <CardContent>
+                <RecipeNotesEditor
+                  recipeId={recipeId}
+                  currentVersionId={recipe?.currentVersionId}
+                  notes={currentVersion.notes}
+                  onComplete={() => setIsEditingNotes(false)}
+                />
+              </CardContent>
+            </Card>
+          ) : mergedNotes.length > 0 || hasPendingChanges ? (
             <Card>
               <CardHeader>
-                <CardTitle>Notes</CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Notes</CardTitle>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsEditingNotes(true)}
+                  >
+                    <EditIcon className="h-4 w-4 mr-1" />
+                    Edit
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 {mergedNotes.length === 0 ? (
@@ -410,6 +545,21 @@ export function RecipeDiffView({
             </Card>
           ) : (
             <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Notes</CardTitle>
+                  {currentVersion && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditingNotes(true)}
+                    >
+                      <EditIcon className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                  )}
+                </div>
+              </CardHeader>
               <CardContent className="py-12 text-center">
                 <p className="text-muted-foreground">No notes available yet.</p>
               </CardContent>

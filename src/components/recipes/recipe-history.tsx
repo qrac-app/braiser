@@ -2,17 +2,19 @@ import { useMutation, useQuery } from 'convex/react';
 import { RotateCcwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
+import { getErrorMessage } from '~/lib/error-utils';
 
-interface RecipeHistoryTabProps {
+interface RecipeHistoryProps {
   recipeId: Id<'recipes'>;
 }
 
-export function RecipeHistoryTab({ recipeId }: RecipeHistoryTabProps) {
+export function RecipeHistory({ recipeId }: RecipeHistoryProps) {
   const [selectedFrom, setSelectedFrom] = useState<string | null>(null);
   const [selectedTo, setSelectedTo] = useState<string | null>(null);
 
@@ -54,6 +56,11 @@ export function RecipeHistoryTab({ recipeId }: RecipeHistoryTabProps) {
           ? `Failed to rollback version: ${error.message}. Please try again.`
           : 'Failed to rollback version. Please try again.';
       setRollbackError(errorMessage);
+      toast.error('Failed to rollback version', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
       setIsRollingBack(null);
     }
   };

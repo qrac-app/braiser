@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { useMutation } from 'convex/react';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface OperationControlsProps {
   proposalId: Id<'proposals'>;
@@ -40,6 +42,11 @@ export function OperationControls({
       });
     } catch (error) {
       console.error('Failed to apply operation:', error);
+      toast.error('Failed to apply operation', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -56,6 +63,11 @@ export function OperationControls({
       });
     } catch (error) {
       console.error('Failed to reject operation:', error);
+      toast.error('Failed to reject operation', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }

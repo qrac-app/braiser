@@ -1,4 +1,4 @@
-import { Loader2Icon } from 'lucide-react';
+import { AlertCircleIcon, Loader2Icon, RefreshCwIcon } from 'lucide-react';
 import type { RecipeChatMessage } from './recipe-chat-hooks';
 import {
   Conversation,
@@ -7,12 +7,16 @@ import {
 } from '~/components/ai-elements/conversation';
 import { Message, MessageContent } from '~/components/ai-elements/message';
 import { Response } from '~/components/ai-elements/response';
+import { Button } from '~/components/ui/button';
+import { getErrorMessage, isTransientError } from '~/lib/error-utils';
 
 interface RecipeChatMessagesProps {
   messages: Array<RecipeChatMessage>;
   isSubmitting: boolean;
   shouldShowLoadingIndicator: boolean;
   sourceUrl?: string;
+  onRetry?: () => void;
+  lastFailedMessage?: string | null;
 }
 
 export function RecipeChatMessages({
@@ -20,6 +24,8 @@ export function RecipeChatMessages({
   isSubmitting,
   shouldShowLoadingIndicator,
   sourceUrl,
+  onRetry,
+  lastFailedMessage,
 }: RecipeChatMessagesProps) {
   return (
     <Conversation className="flex-1">
@@ -65,20 +71,44 @@ export function RecipeChatMessages({
                   }
                 }
 
-                // For assistant messages: show placeholder if empty but we're submitting
-                // (indicating it might still be streaming), otherwise show empty state
-                if (message.role === 'assistant' && !displayText.trim()) {
-                  // If we're currently submitting, show a loading placeholder
-                  // Otherwise, the message might have failed - but still show it
-                  // so the user knows something went wrong
-                  if (isSubmitting) {
-                    displayText = '...';
-                  } else {
-                    // Show a message indicating the response is empty
-                    // This shouldn't happen if the agent follows instructions,
-                    // but if it does, we want to show something
-                    displayText = '(No response generated)';
+                // For assistant messages: check for errors and handle empty responses
+                let isError = false;
+                let errorMessage: string | null = null;
+                let isTransient = false;
+                let canRetry = false;
+
+                if (message.role === 'assistant') {
+                  // Check for error indicators in the message
+                  const messageAny = message as any;
+                  const finishReason = messageAny.finishReason;
+                  const errorField = messageAny.error;
+
+                  // Check if message finished with an error
+                  if (finishReason === 'error' || errorField) {
+                    isError = true;
+                    const errorText = errorField || 'Unknown error occurred';
+                    errorMessage = getErrorMessage(errorText);
+                    isTransient = isTransientError(errorText);
+                    // Can retry if it's a transient error and we have a failed message
+                    canRetry = isTransient && !!lastFailedMessage && !!onRetry;
+                  } else if (!displayText.trim()) {
+                    // Empty message that's not currently submitting = likely an error
+                    if (isSubmitting) {
+                      displayText = '...';
+                    } else {
+                      isError = true;
+                      errorMessage = getErrorMessage(
+                        'Failed to generate response',
+                      );
+                      // For empty messages, check if we can retry
+                      canRetry = !!lastFailedMessage && !!onRetry;
+                    }
                   }
+                }
+
+                // Use error message if available
+                if (isError && errorMessage) {
+                  displayText = errorMessage;
                 }
 
                 // Ensure URLs in assistant messages are formatted as markdown links for visibility
@@ -105,9 +135,34 @@ export function RecipeChatMessages({
                     from={message.role === 'user' ? 'user' : 'assistant'}
                   >
                     <MessageContent>
-                      <Response className="[&_a]:text-blue-500 [&_a]:underline [&_a:hover]:text-blue-600 dark:[&_a]:text-blue-400 dark:[&_a:hover]:text-blue-300">
-                        {displayText}
-                      </Response>
+                      {isError ? (
+                        <div className="flex flex-col gap-2 rounded-md bg-yellow-50 dark:bg-yellow-950/30 border border-yellow-200 dark:border-yellow-800 p-3">
+                          <div className="flex items-start gap-2">
+                            <AlertCircleIcon className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
+                            <Response className="text-yellow-800 dark:text-yellow-200 [&_a]:text-yellow-700 dark:[&_a]:text-yellow-300 [&_a]:underline [&_a:hover]:text-yellow-800 dark:[&_a:hover]:text-yellow-200">
+                              {displayText}
+                            </Response>
+                          </div>
+                          {canRetry && (
+                            <div className="flex justify-end ml-6">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={onRetry}
+                                disabled={isSubmitting}
+                                className="text-yellow-800 dark:text-yellow-200 border-yellow-300 dark:border-yellow-700 hover:bg-yellow-100 dark:hover:bg-yellow-900/50"
+                              >
+                                <RefreshCwIcon className="h-3 w-3 mr-1.5" />
+                                Retry
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <Response className="[&_a]:text-blue-500 [&_a]:underline [&_a:hover]:text-blue-600 dark:[&_a]:text-blue-400 dark:[&_a:hover]:text-blue-300">
+                          {displayText}
+                        </Response>
+                      )}
                     </MessageContent>
                   </Message>
                 );

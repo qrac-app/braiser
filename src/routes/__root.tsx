@@ -16,6 +16,7 @@ import type { ConvexQueryClient } from '@convex-dev/react-query';
 import appCss from '~/styles/app.css?url';
 import { authClient } from '~/lib/auth-client';
 import { fetchAuth } from '~/lib/auth-utils';
+import { Toaster } from '~/components/ui/sonner';
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
@@ -40,7 +41,7 @@ export const Route = createRootRouteWithContext<{
       {
         rel: 'icon',
         type: 'image/svg+xml',
-        href: '/cooking-pot.svg',
+        href: '/braiser-favicon.svg',
       },
       { rel: 'manifest', href: '/site.webmanifest', color: '#fffff' },
     ],
@@ -105,6 +106,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         {children}
         {/* <ReactQueryDevtools buttonPosition="top-left" /> */}
         {/* <TanStackRouterDevtools position="bottom-left" /> */}
+        <Toaster />
         <Scripts />
       </body>
     </html>

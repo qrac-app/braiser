@@ -2,7 +2,9 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useUIMessages } from '@convex-dev/agent/react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
+import { getErrorMessage } from '~/lib/error-utils';
 
 // Extract message type from useUIMessages hook return type
 // This uses TypeScript's type inference to get the actual type returned by the hook
@@ -19,6 +21,9 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
   const [optimisticUserMessage, setOptimisticUserMessage] = useState<
     string | null
   >(null);
+  const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(
+    null,
+  );
 
   const createRecipeThread = useAction(api.recipeAgent.createRecipeThread);
   const sendRecipeMessage = useAction(api.recipeAgent.sendRecipeMessage);
@@ -284,13 +289,55 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
         });
       }
     } catch (error) {
-      console.error('Error sending message:', error);
+      // Log detailed error for debugging
+      const errorMessage = getErrorMessage(
+        error instanceof Error ? error : String(error),
+      );
+      console.error('Error sending message:', {
+        error: error instanceof Error ? error.message : String(error),
+        userFriendlyMessage: errorMessage,
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+      // Store the failed message for potential retry
+      setLastFailedMessage(userMessage);
       // Clear optimistic message on error
+      // The error will be reflected in the message object if the backend
+      // creates a message with an error, which will be displayed by the
+      // message component
       setOptimisticUserMessage(null);
+      // Show toast notification
+      toast.error('Failed to send message', {
+        description: errorMessage,
+      });
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const handleRetry = async () => {
+    if (!lastFailedMessage || isSubmitting) return;
+    // Create a synthetic event for handleSubmit
+    const syntheticEvent = {
+      preventDefault: () => {},
+    } as React.FormEvent;
+    await handleSubmit({ text: lastFailedMessage }, syntheticEvent);
+  };
+
+  // Clear lastFailedMessage when a new message is successfully sent
+  useEffect(() => {
+    if (!isSubmitting && displayMessages.length > 0) {
+      const lastMessage = displayMessages[displayMessages.length - 1];
+      // If the last message is from assistant and has content, clear failed message
+      if (
+        lastMessage.role === 'assistant' &&
+        lastMessage.text &&
+        lastMessage.text.trim() &&
+        !lastMessage.text.includes('⚠️')
+      ) {
+        setLastFailedMessage(null);
+      }
+    }
+  }, [displayMessages, isSubmitting]);
 
   return {
     displayMessages,
@@ -298,6 +345,8 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
     isAssistantMessageComplete,
     shouldShowLoadingIndicator,
     handleSubmit,
+    handleRetry,
+    lastFailedMessage,
     threadId, // Export threadId so it can be used to filter proposals
   };
 }
@@ -360,6 +409,11 @@ export function useRecipeChatProposals(
       }
     } catch (error) {
       console.error('Failed to accept all proposals:', error);
+      toast.error('Failed to accept all proposals', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessingProposals(false);
     }
@@ -379,6 +433,11 @@ export function useRecipeChatProposals(
       }
     } catch (error) {
       console.error('Failed to reject all proposals:', error);
+      toast.error('Failed to reject all proposals', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessingProposals(false);
     }

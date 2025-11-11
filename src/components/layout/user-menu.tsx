@@ -1,8 +1,10 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import { authClient } from '~/lib/auth-client';
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar';
+import { getErrorMessage } from '~/lib/error-utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +33,11 @@ export function UserMenu() {
       navigate({ to: '/' });
     } catch (error) {
       console.error('Sign out failed:', error);
+      toast.error('Failed to sign out', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     }
   };
 

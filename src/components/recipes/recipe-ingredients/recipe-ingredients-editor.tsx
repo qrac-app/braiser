@@ -127,7 +127,13 @@ export function RecipeIngredientsEditor({
   };
 
   const handleSave = async () => {
-    if (!currentVersion || !currentVersionId) return;
+    if (!currentVersion || !currentVersionId) {
+      toast.warning('Cannot save ingredients', {
+        description:
+          "This recipe doesn't have a version yet. Please wait for the recipe to load.",
+      });
+      return;
+    }
 
     // Filter out deleted ingredients and empty ones
     const validIngredients = ingredients
@@ -191,7 +197,7 @@ export function RecipeIngredientsEditor({
               variant="default"
               size="sm"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || !currentVersion || !currentVersionId}
             >
               {isSaving ? 'Saving...' : 'Save'}
             </Button>

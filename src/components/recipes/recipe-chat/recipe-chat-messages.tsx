@@ -16,7 +16,7 @@ interface RecipeChatMessagesProps {
   shouldShowLoadingIndicator: boolean;
   sourceUrl?: string;
   onRetry?: () => void;
-  lastFailedMessage?: string | null;
+  lastFailedMessage?: { text?: string; files?: Array<{ url: string }> } | null;
 }
 
 export function RecipeChatMessages({

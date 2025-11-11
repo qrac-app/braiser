@@ -21,9 +21,10 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
   const [optimisticUserMessage, setOptimisticUserMessage] = useState<
     string | null
   >(null);
-  const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(
-    null,
-  );
+  const [lastFailedMessage, setLastFailedMessage] = useState<{
+    text?: string;
+    files?: Array<{ url: string }>;
+  } | null>(null);
 
   const createRecipeThread = useAction(api.recipeAgent.createRecipeThread);
   const sendRecipeMessage = useAction(api.recipeAgent.sendRecipeMessage);
@@ -299,7 +300,7 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
         stack: error instanceof Error ? error.stack : undefined,
       });
       // Store the failed message for potential retry
-      setLastFailedMessage(userMessage);
+      setLastFailedMessage(message);
       // Clear optimistic message on error
       // The error will be reflected in the message object if the backend
       // creates a message with an error, which will be displayed by the
@@ -320,7 +321,7 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
     const syntheticEvent = {
       preventDefault: () => {},
     } as React.FormEvent;
-    await handleSubmit({ text: lastFailedMessage }, syntheticEvent);
+    await handleSubmit(lastFailedMessage, syntheticEvent);
   };
 
   // Clear lastFailedMessage when a new message is successfully sent

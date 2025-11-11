@@ -31,7 +31,6 @@ export function RecipeDiffView({
   const proposedState = useQuery(api.proposals.getProposedRecipeState, {
     recipeId,
   });
-  const recipe = useQuery(api.recipes.getRecipe, { recipeId });
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
 
   if (proposedState === undefined) {
@@ -169,7 +168,7 @@ export function RecipeDiffView({
               <CardContent>
                 <RecipeIngredientsEditor
                   recipeId={recipeId}
-                  currentVersionId={recipe?.currentVersionId}
+                  currentVersionId={currentVersion._id}
                   ingredients={currentVersion.ingredients}
                   onComplete={() => setIsEditingIngredients(false)}
                 />
@@ -319,7 +318,7 @@ export function RecipeDiffView({
               <CardContent>
                 <RecipeStepsEditor
                   recipeId={recipeId}
-                  currentVersionId={recipe?.currentVersionId}
+                  currentVersionId={currentVersion._id}
                   steps={currentVersion.steps}
                   onComplete={() => setIsEditingSteps(false)}
                 />
@@ -458,7 +457,7 @@ export function RecipeDiffView({
               <CardContent>
                 <RecipeNotesEditor
                   recipeId={recipeId}
-                  currentVersionId={recipe?.currentVersionId}
+                  currentVersionId={currentVersion._id}
                   notes={currentVersion.notes}
                   onComplete={() => setIsEditingNotes(false)}
                 />

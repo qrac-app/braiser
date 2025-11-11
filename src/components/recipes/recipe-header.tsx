@@ -2,12 +2,14 @@ import { api } from '@convex/_generated/api';
 import { useMutation } from 'convex/react';
 import { ClockIcon, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import type { useQuery } from 'convex/react';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface RecipeHeaderProps {
   recipe: NonNullable<
@@ -87,6 +89,12 @@ export function RecipeHeader({
       setTitleError(
         `Failed to update recipe title. ${errorMessage !== 'Unknown error occurred' ? errorMessage : 'Please try again.'}`,
       );
+      // Also show toast notification
+      toast.error('Failed to update recipe title', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSaving(false);
     }

@@ -2,6 +2,7 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useUIMessages } from '@convex-dev/agent/react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import { getErrorMessage } from '~/lib/error-utils';
 
@@ -304,6 +305,10 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
       // creates a message with an error, which will be displayed by the
       // message component
       setOptimisticUserMessage(null);
+      // Show toast notification
+      toast.error('Failed to send message', {
+        description: errorMessage,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -404,6 +409,11 @@ export function useRecipeChatProposals(
       }
     } catch (error) {
       console.error('Failed to accept all proposals:', error);
+      toast.error('Failed to accept all proposals', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessingProposals(false);
     }
@@ -423,6 +433,11 @@ export function useRecipeChatProposals(
       }
     } catch (error) {
       console.error('Failed to reject all proposals:', error);
+      toast.error('Failed to reject all proposals', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessingProposals(false);
     }

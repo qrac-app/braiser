@@ -171,7 +171,7 @@ export function RecipeDiffView({
                   recipeId={recipeId}
                   currentVersionId={recipe?.currentVersionId}
                   ingredients={currentVersion.ingredients}
-                  onSave={() => setIsEditingIngredients(false)}
+                  onComplete={() => setIsEditingIngredients(false)}
                 />
               </CardContent>
             </Card>
@@ -321,7 +321,7 @@ export function RecipeDiffView({
                   recipeId={recipeId}
                   currentVersionId={recipe?.currentVersionId}
                   steps={currentVersion.steps}
-                  onSave={() => setIsEditingSteps(false)}
+                  onComplete={() => setIsEditingSteps(false)}
                 />
               </CardContent>
             </Card>
@@ -460,7 +460,7 @@ export function RecipeDiffView({
                   recipeId={recipeId}
                   currentVersionId={recipe?.currentVersionId}
                   notes={currentVersion.notes}
-                  onSave={() => setIsEditingNotes(false)}
+                  onComplete={() => setIsEditingNotes(false)}
                 />
               </CardContent>
             </Card>

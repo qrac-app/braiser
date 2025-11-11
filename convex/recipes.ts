@@ -732,6 +732,74 @@ export const updateRecipeVersion = mutation({
 });
 
 /**
+ * Update version-level metadata only (servings, prepTime, cookTime)
+ *
+ * This mutation updates only the version-level metadata fields without touching
+ * ingredients, steps, or notes. It reads the current version at mutation time
+ * to avoid overwriting concurrent updates to those fields.
+ */
+export const updateRecipeVersionMetadata = mutation({
+  args: {
+    recipeId: v.id('recipes'),
+    metadata: v.optional(
+      v.object({
+        servings: v.optional(v.number()),
+        prepTime: v.optional(v.number()),
+        cookTime: v.optional(v.number()),
+      }),
+    ),
+  },
+  returns: v.object({
+    versionId: v.id('recipeVersions'),
+  }),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkEditPermission(ctx, args.recipeId, userId);
+
+    const recipe = await ctx.db.get(args.recipeId);
+    if (!recipe) {
+      throw new Error('Recipe not found');
+    }
+
+    if (!recipe.currentVersionId) {
+      throw new Error('Recipe has no current version');
+    }
+
+    // Get the current version to preserve ingredients/steps/notes
+    const currentVersion = await ctx.db.get(recipe.currentVersionId);
+    if (!currentVersion) {
+      throw new Error('Current version not found');
+    }
+
+    const now = Date.now();
+    const nextVersionNumber = await getNextVersionNumber(ctx, args.recipeId);
+
+    // Create new version with updated metadata but same ingredients/steps/notes
+    const versionId = await ctx.db.insert('recipeVersions', {
+      recipeId: args.recipeId,
+      versionNumber: nextVersionNumber,
+      createdBy: userId,
+      createdAt: now,
+      parentVersionId: recipe.currentVersionId,
+      changeType: 'edit',
+      changeDescription: 'Metadata update',
+      ingredients: currentVersion.ingredients,
+      steps: currentVersion.steps,
+      notes: currentVersion.notes,
+      metadata: args.metadata,
+    });
+
+    // Update recipe with new current version
+    await ctx.db.patch(args.recipeId, {
+      currentVersionId: versionId,
+      updatedAt: now,
+    });
+
+    return { versionId };
+  },
+});
+
+/**
  * Update recipe-level metadata (non-versioned fields)
  *
  * This mutation updates recipe-level metadata: tags, cuisine, difficulty.

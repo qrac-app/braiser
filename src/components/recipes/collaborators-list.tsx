@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import { Card, CardContent } from '~/components/ui/card';
 import { Button } from '~/components/ui/button';
@@ -26,6 +27,7 @@ import {
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface CollaboratorsListProps {
   recipeId: Id<'recipes'>;
@@ -65,6 +67,11 @@ export function CollaboratorsList({ recipeId }: CollaboratorsListProps) {
       setSelectedUserId('');
     } catch (error) {
       console.error('Failed to add collaborator:', error);
+      toast.error('Failed to add collaborator', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -77,6 +84,11 @@ export function CollaboratorsList({ recipeId }: CollaboratorsListProps) {
       await removeCollaborator({ recipeId, userId });
     } catch (error) {
       console.error('Failed to remove collaborator:', error);
+      toast.error('Failed to remove collaborator', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -92,6 +104,11 @@ export function CollaboratorsList({ recipeId }: CollaboratorsListProps) {
       await updateCollaboratorRole({ recipeId, userId, role });
     } catch (error) {
       console.error('Failed to update role:', error);
+      toast.error('Failed to update role', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }

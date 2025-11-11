@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
+import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
 import { Button } from '~/components/ui/button';
 import { Badge } from '~/components/ui/badge';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface ProposalCardProps {
   proposalId: Id<'proposals'>;
@@ -30,6 +32,11 @@ export function ProposalCard({ proposalId }: ProposalCardProps) {
       await applyProposal({ proposalId });
     } catch (error) {
       console.error('Failed to apply proposal:', error);
+      toast.error('Failed to apply proposal', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -42,6 +49,11 @@ export function ProposalCard({ proposalId }: ProposalCardProps) {
       await rejectProposal({ proposalId });
     } catch (error) {
       console.error('Failed to reject proposal:', error);
+      toast.error('Failed to reject proposal', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsProcessing(false);
     }

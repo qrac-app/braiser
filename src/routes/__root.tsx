@@ -16,6 +16,7 @@ import type { ConvexQueryClient } from '@convex-dev/react-query';
 import appCss from '~/styles/app.css?url';
 import { authClient } from '~/lib/auth-client';
 import { fetchAuth } from '~/lib/auth-utils';
+import { Toaster } from '~/components/ui/sonner';
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
@@ -105,6 +106,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         {children}
         {/* <ReactQueryDevtools buttonPosition="top-left" /> */}
         {/* <TanStackRouterDevtools position="bottom-left" /> */}
+        <Toaster />
         <Scripts />
       </body>
     </html>

@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { PlusIcon, TrashIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { StepItem } from './step-item';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { CardHeader, CardTitle } from '~/components/ui/card';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface Step {
   id: string;
@@ -19,14 +21,14 @@ interface RecipeStepsEditorProps {
   recipeId: Id<'recipes'>;
   currentVersionId: Id<'recipeVersions'> | undefined;
   steps: Array<Step>;
-  onSave: () => void;
+  onComplete: () => void;
 }
 
 export function RecipeStepsEditor({
   recipeId,
   currentVersionId,
   steps: initialSteps,
-  onSave,
+  onComplete,
 }: RecipeStepsEditorProps) {
   // Clone steps to avoid mutating the prop
   const cloneSteps = (steps: Array<Step>) => steps.map((s) => ({ ...s }));
@@ -36,14 +38,17 @@ export function RecipeStepsEditor({
   );
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const updateRecipeVersion = useMutation(api.recipes.updateRecipeVersion);
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
 
-  // Reset state when initialSteps prop changes
+  // Reset state when initialSteps prop changes (only if not dirty)
   useEffect(() => {
-    setSteps(cloneSteps(initialSteps));
-    setDeletedIds(new Set());
-  }, [initialSteps]);
+    if (!isDirty) {
+      setSteps(cloneSteps(initialSteps));
+      setDeletedIds(new Set());
+    }
+  }, [initialSteps, isDirty]);
 
   const handleAddStep = () => {
     const newStep: Step = {
@@ -52,12 +57,14 @@ export function RecipeStepsEditor({
       order: (steps.length + 1) * 100,
     };
     setSteps([...steps, newStep]);
+    setIsDirty(true);
   };
 
   const handleUpdateStep = (id: string, content: string) => {
     setSteps(
       steps.map((step) => (step.id === id ? { ...step, content } : step)),
     );
+    setIsDirty(true);
   };
 
   const handleDeleteStep = (id: string) => {
@@ -70,6 +77,7 @@ export function RecipeStepsEditor({
       // Mark for deletion
       setDeletedIds(new Set([...deletedIds, id]));
     }
+    setIsDirty(true);
   };
 
   const handleMoveStep = (id: string, direction: 'up' | 'down') => {
@@ -92,12 +100,14 @@ export function RecipeStepsEditor({
       order: (idx + 1) * 100,
     }));
     setSteps(reorderedSteps);
+    setIsDirty(true);
   };
 
   const handleCancel = () => {
     setSteps(cloneSteps(initialSteps));
     setDeletedIds(new Set());
-    onSave();
+    setIsDirty(false);
+    onComplete();
   };
 
   const handleSave = async () => {
@@ -120,9 +130,15 @@ export function RecipeStepsEditor({
         notes: currentVersion.notes,
         metadata: currentVersion.metadata,
       });
-      onSave();
+      setIsDirty(false);
+      onComplete();
     } catch (error) {
       console.error('Failed to save steps:', error);
+      toast.error('Failed to save steps', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSaving(false);
     }

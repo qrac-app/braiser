@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { EditIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface DescriptionSectionProps {
   recipe: Doc<'recipes'>;
@@ -48,6 +50,11 @@ export function DescriptionSection({
       setIsEditingDescription(false);
     } catch (error) {
       console.error('Failed to update description:', error);
+      toast.error('Failed to update description', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSavingDescription(false);
     }

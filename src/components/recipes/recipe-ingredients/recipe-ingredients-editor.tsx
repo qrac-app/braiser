@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { PlusIcon, TrashIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { IngredientItem } from './ingredient-item';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { CardHeader, CardTitle } from '~/components/ui/card';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface Ingredient {
   id: string;
@@ -21,14 +23,14 @@ interface RecipeIngredientsEditorProps {
   recipeId: Id<'recipes'>;
   currentVersionId: Id<'recipeVersions'> | undefined;
   ingredients: Array<Ingredient>;
-  onSave: () => void;
+  onComplete: () => void;
 }
 
 export function RecipeIngredientsEditor({
   recipeId,
   currentVersionId,
   ingredients: initialIngredients,
-  onSave,
+  onComplete,
 }: RecipeIngredientsEditorProps) {
   // Clone ingredients to avoid mutating the prop
   const cloneIngredients = (ingredients: Array<Ingredient>) =>
@@ -40,15 +42,18 @@ export function RecipeIngredientsEditor({
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const updateRecipeVersion = useMutation(api.recipes.updateRecipeVersion);
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
 
-  // Reset state when initialIngredients prop changes
+  // Reset state when initialIngredients prop changes (only if not dirty)
   useEffect(() => {
-    setIngredients(cloneIngredients(initialIngredients));
-    setDeletedIds(new Set());
-    setEditingId(null);
-  }, [initialIngredients]);
+    if (!isDirty) {
+      setIngredients(cloneIngredients(initialIngredients));
+      setDeletedIds(new Set());
+      setEditingId(null);
+    }
+  }, [initialIngredients, isDirty]);
 
   const handleAddIngredient = () => {
     const newIngredient: Ingredient = {
@@ -60,6 +65,7 @@ export function RecipeIngredientsEditor({
     };
     setIngredients([...ingredients, newIngredient]);
     setEditingId(newIngredient.id);
+    setIsDirty(true);
   };
 
   const handleUpdateIngredient = (
@@ -72,6 +78,7 @@ export function RecipeIngredientsEditor({
         ing.id === id ? { ...ing, [field]: value } : ing,
       ),
     );
+    setIsDirty(true);
   };
 
   const handleDeleteIngredient = (id: string) => {
@@ -85,6 +92,7 @@ export function RecipeIngredientsEditor({
       setDeletedIds(new Set([...deletedIds, id]));
       setEditingId(null);
     }
+    setIsDirty(true);
   };
 
   const handleMoveIngredient = (id: string, direction: 'up' | 'down') => {
@@ -107,13 +115,15 @@ export function RecipeIngredientsEditor({
       order: (idx + 1) * 100,
     }));
     setIngredients(reorderedIngredients);
+    setIsDirty(true);
   };
 
   const handleCancel = () => {
     setIngredients(cloneIngredients(initialIngredients));
     setDeletedIds(new Set());
     setEditingId(null);
-    onSave();
+    setIsDirty(false);
+    onComplete();
   };
 
   const handleSave = async () => {
@@ -138,9 +148,15 @@ export function RecipeIngredientsEditor({
         notes: currentVersion.notes,
         metadata: currentVersion.metadata,
       });
-      onSave();
+      setIsDirty(false);
+      onComplete();
     } catch (error) {
       console.error('Failed to save ingredients:', error);
+      toast.error('Failed to save ingredients', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSaving(false);
     }

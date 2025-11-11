@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { PlusIcon, TrashIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { NoteItem } from './note-item';
 import type { Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { CardHeader, CardTitle } from '~/components/ui/card';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface Note {
   id: string;
@@ -19,14 +21,14 @@ interface RecipeNotesEditorProps {
   recipeId: Id<'recipes'>;
   currentVersionId: Id<'recipeVersions'> | undefined;
   notes: Array<Note> | undefined;
-  onSave: () => void;
+  onComplete: () => void;
 }
 
 export function RecipeNotesEditor({
   recipeId,
   currentVersionId,
   notes: initialNotes,
-  onSave,
+  onComplete,
 }: RecipeNotesEditorProps) {
   // Clone notes to avoid mutating the prop
   const cloneNotes = (notes: Array<Note> | undefined) =>
@@ -37,14 +39,17 @@ export function RecipeNotesEditor({
   );
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
   const updateRecipeVersion = useMutation(api.recipes.updateRecipeVersion);
   const currentVersion = useQuery(api.recipes.getCurrentVersion, { recipeId });
 
-  // Reset state when initialNotes prop changes
+  // Reset state when initialNotes prop changes (only if not dirty)
   useEffect(() => {
-    setNotes(cloneNotes(initialNotes));
-    setDeletedIds(new Set());
-  }, [initialNotes]);
+    if (!isDirty) {
+      setNotes(cloneNotes(initialNotes));
+      setDeletedIds(new Set());
+    }
+  }, [initialNotes, isDirty]);
 
   const handleAddNote = () => {
     const newNote: Note = {
@@ -53,12 +58,14 @@ export function RecipeNotesEditor({
       order: (notes.length + 1) * 100,
     };
     setNotes([...notes, newNote]);
+    setIsDirty(true);
   };
 
   const handleUpdateNote = (id: string, content: string) => {
     setNotes(
       notes.map((note) => (note.id === id ? { ...note, content } : note)),
     );
+    setIsDirty(true);
   };
 
   const handleDeleteNote = (id: string) => {
@@ -71,6 +78,7 @@ export function RecipeNotesEditor({
       // Mark for deletion
       setDeletedIds(new Set([...deletedIds, id]));
     }
+    setIsDirty(true);
   };
 
   const handleMoveNote = (id: string, direction: 'up' | 'down') => {
@@ -93,12 +101,14 @@ export function RecipeNotesEditor({
       order: (idx + 1) * 100,
     }));
     setNotes(reorderedNotes);
+    setIsDirty(true);
   };
 
   const handleCancel = () => {
     setNotes(cloneNotes(initialNotes));
     setDeletedIds(new Set());
-    onSave();
+    setIsDirty(false);
+    onComplete();
   };
 
   const handleSave = async () => {
@@ -121,9 +131,15 @@ export function RecipeNotesEditor({
         notes: validNotes.length > 0 ? validNotes : undefined,
         metadata: currentVersion.metadata,
       });
-      onSave();
+      setIsDirty(false);
+      onComplete();
     } catch (error) {
       console.error('Failed to save notes:', error);
+      toast.error('Failed to save notes', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSaving(false);
     }

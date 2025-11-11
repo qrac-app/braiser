@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { EditIcon, PlusIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface TagsInfoSectionProps {
   recipe: Doc<'recipes'>;
@@ -76,6 +78,11 @@ export function TagsInfoSection({ recipe, recipeId }: TagsInfoSectionProps) {
       setIsEditingTagsInfo(false);
     } catch (error) {
       console.error('Failed to update tags & info:', error);
+      toast.error('Failed to update tags & info', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSavingTagsInfo(false);
     }

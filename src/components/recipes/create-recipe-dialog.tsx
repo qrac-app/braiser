@@ -5,6 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMutation } from 'convex/react';
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
 import {
   Dialog,
@@ -24,6 +25,7 @@ import {
   SelectValue,
 } from '~/components/ui/select';
 import { Textarea } from '~/components/ui/textarea';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface Ingredient {
   id: string;
@@ -243,6 +245,11 @@ export function CreateRecipeDialog({
       navigate({ to: `/recipes/${result.recipeId}` });
     } catch (error) {
       console.error('Failed to create recipe:', error);
+      toast.error('Failed to create recipe', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSubmitting(false);
     }

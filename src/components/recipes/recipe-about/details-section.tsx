@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { EditIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { OperationControls } from '../operation-controls';
 import type { Doc, Id } from '@convex/_generated/dataModel';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
 import { cn } from '~/lib/utils';
+import { getErrorMessage } from '~/lib/error-utils';
 
 interface DetailsSectionProps {
   recipeId: Id<'recipes'>;
@@ -63,9 +65,9 @@ export function DetailsSection({
   const [servings, setServings] = useState<number | undefined>(undefined);
   const [prepTime, setPrepTime] = useState<number | undefined>(undefined);
   const [cookTime, setCookTime] = useState<number | undefined>(undefined);
-  const updateRecipeVersion = useMutation(
-    api.recipes.updateRecipeVersion,
-  ) as any;
+  const updateRecipeVersionMetadata = useMutation(
+    api.recipes.updateRecipeVersionMetadata,
+  );
 
   // Sync metadata values when currentVersion changes
   useEffect(() => {
@@ -83,16 +85,17 @@ export function DetailsSection({
   const handleMetadataSave = async () => {
     if (!currentVersion) {
       console.error('Cannot save metadata: no current version');
+      toast.warning('Cannot save metadata', {
+        description:
+          "This recipe doesn't have a version yet. Add ingredients or steps first.",
+      });
       return;
     }
 
     setIsSavingMetadata(true);
     try {
-      await updateRecipeVersion({
+      await updateRecipeVersionMetadata({
         recipeId,
-        ingredients: currentVersion.ingredients,
-        steps: currentVersion.steps,
-        notes: currentVersion.notes,
         metadata: {
           servings: servings,
           prepTime: prepTime,
@@ -102,6 +105,11 @@ export function DetailsSection({
       setIsEditingMetadata(false);
     } catch (error) {
       console.error('Failed to save metadata:', error);
+      toast.error('Failed to save metadata', {
+        description: getErrorMessage(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      });
     } finally {
       setIsSavingMetadata(false);
     }

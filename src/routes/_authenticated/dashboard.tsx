@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Authenticated, useAction, useMutation, useQuery } from 'convex/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
@@ -36,10 +36,13 @@ function Dashboard() {
   const [imageUrls, setImageUrls] = useState<Map<Id<'recipes'>, string | null>>(
     new Map(),
   );
+  const runIdRef = useRef(0);
 
   // Fetch primary image URLs for recipes
   useEffect(() => {
     if (!recipes) return;
+
+    const currentRunId = ++runIdRef.current;
 
     const fetchImageUrls = async () => {
       const urlMap = new Map<Id<'recipes'>, string | null>();
@@ -50,18 +53,32 @@ function Dashboard() {
             const url = await getImageUrl({
               imageId: recipe.primaryImageId!,
             });
-            urlMap.set(recipe._id, url);
+            // Only update if this run is still current
+            if (currentRunId === runIdRef.current) {
+              urlMap.set(recipe._id, url);
+            }
           } catch (error) {
-            console.error('Failed to load image URL:', error);
-            urlMap.set(recipe._id, null);
+            // Only update if this run is still current (don't set null for cancelled runs)
+            if (currentRunId === runIdRef.current) {
+              console.error('Failed to load image URL:', error);
+              urlMap.set(recipe._id, null);
+            }
           }
         });
 
       await Promise.all(promises);
-      setImageUrls(urlMap);
+      // Only update state if this run is still current
+      if (currentRunId === runIdRef.current) {
+        setImageUrls(urlMap);
+      }
     };
 
     fetchImageUrls();
+
+    // Cleanup: invalidate the token so only the latest invocation updates state
+    return () => {
+      runIdRef.current++;
+    };
   }, [recipes, getImageUrl]);
 
   const handleCreateRecipe = async () => {

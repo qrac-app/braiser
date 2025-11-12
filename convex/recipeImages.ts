@@ -322,7 +322,51 @@ export const reorderRecipeImages = mutation({
     const userId = await getAuthenticatedUserId(ctx);
     await checkEditPermission(ctx, args.recipeId, userId);
 
-    // Verify all images belong to this recipe
+    // Fetch the recipe with its images and primaryImageId
+    const recipe = await ctx.db.get(args.recipeId);
+    if (!recipe) {
+      throw new Error('Recipe not found');
+    }
+
+    const existingImageIds = recipe.images || [];
+    const primaryImageId = recipe.primaryImageId;
+
+    // Validation: Ensure args.imageIds has the same length as recipe.images
+    if (args.imageIds.length !== existingImageIds.length) {
+      throw new Error(
+        `Expected ${existingImageIds.length} image IDs, but received ${args.imageIds.length}`,
+      );
+    }
+
+    // Validation: Check for duplicates in args.imageIds
+    const uniqueImageIds = new Set(args.imageIds);
+    if (uniqueImageIds.size !== args.imageIds.length) {
+      throw new Error('Duplicate image IDs found in the provided array');
+    }
+
+    // Validation: Ensure the set of IDs exactly matches the existing recipe.images set
+    const existingImageIdsSet = new Set(existingImageIds);
+    const providedImageIdsSet = new Set(args.imageIds);
+
+    // Check for missing IDs (in existing but not in provided)
+    const missingIds = existingImageIds.filter(
+      (id) => !providedImageIdsSet.has(id),
+    );
+    if (missingIds.length > 0) {
+      throw new Error(
+        `Missing image IDs: ${missingIds.join(', ')}. All existing image IDs must be included.`,
+      );
+    }
+
+    // Check for extra IDs (in provided but not in existing)
+    const extraIds = args.imageIds.filter((id) => !existingImageIdsSet.has(id));
+    if (extraIds.length > 0) {
+      throw new Error(
+        `Extra image IDs: ${extraIds.join(', ')}. Only existing image IDs are allowed.`,
+      );
+    }
+
+    // Verify all images belong to this recipe (additional safety check)
     for (const imageId of args.imageIds) {
       const image = await ctx.db.get(imageId);
       if (!image) {
@@ -335,6 +379,16 @@ export const reorderRecipeImages = mutation({
       }
     }
 
+    // Handle primaryImageId: if it would become orphaned, adjust it to the first image in the new order
+    let updatedPrimaryImageId = primaryImageId;
+    if (
+      primaryImageId !== undefined &&
+      !providedImageIdsSet.has(primaryImageId)
+    ) {
+      // Primary image would be orphaned, set it to the first image in the new order
+      updatedPrimaryImageId = args.imageIds[0];
+    }
+
     // Update order for each image
     for (let i = 0; i < args.imageIds.length; i++) {
       await ctx.db.patch(args.imageIds[i], {
@@ -342,11 +396,17 @@ export const reorderRecipeImages = mutation({
       });
     }
 
-    // Update recipe's images array to match new order
-    await ctx.db.patch(args.recipeId, {
+    // Update recipe's images array to match new order and handle primaryImageId if needed
+    const updates: any = {
       images: args.imageIds,
       updatedAt: Date.now(),
-    });
+    };
+
+    if (updatedPrimaryImageId !== primaryImageId) {
+      updates.primaryImageId = updatedPrimaryImageId;
+    }
+
+    await ctx.db.patch(args.recipeId, updates);
 
     return null;
   },

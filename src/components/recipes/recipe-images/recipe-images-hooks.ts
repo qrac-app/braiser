@@ -22,13 +22,26 @@ export function useImageUrls(
   );
 
   useEffect(() => {
-    if (!images) return;
+    if (!images) {
+      setImageUrls(new Map());
+      return;
+    }
+
+    let cancelled = false;
 
     const loadUrls = async () => {
       const urlMap = new Map<Id<'recipeImages'>, string>();
       for (const image of images) {
+        if (cancelled) {
+          return;
+        }
         try {
           const url = await getImageUrl({ imageId: image._id });
+          // The lint error is a false positive because it doesn't account for cancelled being set in the cleanup function
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+          if (cancelled) {
+            return;
+          }
           if (url) {
             urlMap.set(image._id, url);
           }
@@ -36,10 +49,16 @@ export function useImageUrls(
           console.error('Failed to load image URL:', error);
         }
       }
-      setImageUrls(urlMap);
+      if (!cancelled) {
+        setImageUrls(urlMap);
+      }
     };
 
     loadUrls();
+
+    return () => {
+      cancelled = true;
+    };
   }, [images, getImageUrl]);
 
   const removeImageUrl = useCallback((imageId: Id<'recipeImages'>) => {

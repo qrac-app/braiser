@@ -69,17 +69,27 @@ export function RecipeHeader({
       return;
     }
 
+    let cancelled = false;
+
     setIsLoadingImage(true);
     getImageUrl({ imageId: recipe.primaryImageId })
       .then((url) => {
-        setPrimaryImageUrl(url);
-        setIsLoadingImage(false);
+        if (!cancelled) {
+          setPrimaryImageUrl(url);
+          setIsLoadingImage(false);
+        }
       })
       .catch((error) => {
-        console.error('Failed to load primary image:', error);
-        setPrimaryImageUrl(null);
-        setIsLoadingImage(false);
+        if (!cancelled) {
+          console.error('Failed to load primary image:', error);
+          setPrimaryImageUrl(null);
+          setIsLoadingImage(false);
+        }
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [recipe.primaryImageId, getImageUrl]);
 
   const handleTitleClick = () => {

@@ -139,6 +139,8 @@ export async function uploadFilesToR2(
     size: number;
   }> = [];
 
+  const failures: Array<{ filename: string; error: string }> = [];
+
   // Upload files sequentially to avoid overwhelming the server
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
@@ -185,12 +187,25 @@ export async function uploadFilesToR2(
 
       progresses[progressIndex].status = 'error';
       progresses[progressIndex].error = errorMessage;
+      failures.push({ filename: file.name, error: errorMessage });
       // Continue with other files even if one fails
     }
 
     if (onProgress) {
       onProgress([...progresses]);
     }
+  }
+
+  // If any uploads failed, throw an error to prevent silent failures
+  if (failures.length > 0) {
+    const failureMessages = failures
+      .map((f) => `${f.filename}: ${f.error}`)
+      .join('; ');
+    const errorMessage =
+      failures.length === files.length
+        ? `All uploads failed: ${failureMessages}`
+        : `${failures.length} of ${files.length} upload(s) failed: ${failureMessages}`;
+    throw new Error(errorMessage);
   }
 
   return results;

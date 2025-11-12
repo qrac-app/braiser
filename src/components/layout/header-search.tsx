@@ -77,6 +77,7 @@ export function HeaderSearch() {
     navigate({
       to: '/recipes/$recipeId',
       params: { recipeId },
+      search: { tab: 'about' },
     });
     setSearchQuery('');
     setIsOpen(false);

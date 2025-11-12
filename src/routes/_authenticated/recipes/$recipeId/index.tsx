@@ -1,5 +1,5 @@
 import { api } from '@convex/_generated/api';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { Authenticated, useQuery } from 'convex/react';
 import { ArrowLeftIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -7,29 +7,63 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import type { ImperativePanelHandle } from 'react-resizable-panels';
 import type { Id } from '@convex/_generated/dataModel';
 import { CollaboratorsList } from '~/components/recipes/collaborators-list';
+import { RecipeAbout } from '~/components/recipes/recipe-about';
 import { RecipeChat } from '~/components/recipes/recipe-chat';
 import { RecipeDiffView } from '~/components/recipes/recipe-diff-view';
 import { RecipeHeader } from '~/components/recipes/recipe-header';
 import { RecipeHistory } from '~/components/recipes/recipe-history';
+import { RecipeImages } from '~/components/recipes/recipe-images';
 import { RecipePageLayout } from '~/components/recipes/recipe-page-layout';
-import { RecipeAbout } from '~/components/recipes/recipe-about';
 import { Button } from '~/components/ui/button';
-import { Card, CardContent } from '~/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { cn } from '~/lib/utils';
 
+const validTabs = [
+  'about',
+  'ingredients',
+  'instructions',
+  'notes',
+  'collaborators',
+  'photos',
+  'history',
+] as const;
+
+type TabValue = (typeof validTabs)[number];
+
 export const Route = createFileRoute('/_authenticated/recipes/$recipeId/')({
   component: RecipeDetail,
+  validateSearch: (search: Record<string, unknown>) => {
+    const tab = search.tab as string | undefined;
+    const isValidTab = tab && validTabs.includes(tab as TabValue);
+    return {
+      tab: (isValidTab ? tab : 'about') as TabValue,
+    };
+  },
 });
 
 function RecipeDetail() {
   const { recipeId } = Route.useParams();
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('about');
+  const { tab } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const activeTab = tab;
   const [isChatVisible, setIsChatVisible] = useState(true);
   const [showChatButton, setShowChatButton] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const chatPanelRef = useRef<ImperativePanelHandle>(null);
+
+  // Update URL when tab changes
+  const setActiveTab = (newTab: string) => {
+    // Validate that the tab is a valid tab value
+    const validTab = validTabs.includes(newTab as TabValue)
+      ? (newTab as TabValue)
+      : 'about';
+    navigate({
+      to: '/recipes/$recipeId',
+      params: { recipeId },
+      search: { tab: validTab },
+      replace: true,
+    });
+  };
 
   const recipe = useQuery(api.recipes.getRecipe, {
     recipeId: recipeId as Id<'recipes'>,
@@ -242,13 +276,7 @@ function RecipeDetail() {
                   value="photos"
                   className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
                 >
-                  <Card>
-                    <CardContent className="py-12 text-center">
-                      <p className="text-muted-foreground">
-                        Photos feature coming soon
-                      </p>
-                    </CardContent>
-                  </Card>
+                  <RecipeImages recipeId={recipeId as Id<'recipes'>} />
                 </TabsContent>
                 <TabsContent
                   value="history"

@@ -46,6 +46,8 @@ export default defineSchema({
       }),
     ),
     sourceUrl: v.optional(v.string()),
+    images: v.optional(v.array(v.id('recipeImages'))),
+    primaryImageId: v.optional(v.id('recipeImages')),
   })
     .index('by_creator', ['createdBy'])
     .index('by_updated', ['updatedAt'])
@@ -186,4 +188,14 @@ export default defineSchema({
   })
     .index('by_recipe_user', ['recipeId', 'userId'])
     .index('by_user', ['userId']),
+  recipeImages: defineTable({
+    recipeId: v.id('recipes'),
+    r2Key: v.string(),
+    filename: v.string(),
+    contentType: v.string(),
+    size: v.number(),
+    uploadedBy: v.id('users'),
+    uploadedAt: v.number(),
+    order: v.number(),
+  }).index('by_recipe', ['recipeId', 'order']),
 });

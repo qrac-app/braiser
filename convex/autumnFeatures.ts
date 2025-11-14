@@ -116,8 +116,10 @@ export const checkAIChatAccess = action({
         return { allowed: false, error: error?.message || 'Unknown error' };
       }
 
+      // Normalize access to handle unlimited features
+      const normalized = normalizeAutumnAccess(data);
       return {
-        allowed: data.allowed,
+        allowed: normalized.allowed,
       };
     } catch (error) {
       // Catch any unhandled errors (like from identify function)
@@ -241,9 +243,29 @@ export const getAIChatUsage = action({
       // Return usage if available in check result
       const usage = checkResult.data.usage;
       if (usage && typeof usage === 'object') {
+        const limit = (usage as any).limit;
+        // Normalize Infinity, "inf", or "Infinity" strings (case-insensitive) to null for unlimited features
+        // Ensure we return either a finite number or null
+        let normalizedLimit: number | null = null;
+        if (limit !== null && limit !== undefined) {
+          if (typeof limit === 'number') {
+            // If it's a number, check if it's finite (not Infinity)
+            normalizedLimit = Number.isFinite(limit) ? limit : null;
+          } else if (typeof limit === 'string') {
+            // Case-insensitive check for 'inf' or 'Infinity' strings
+            const lowerLimit = limit.toLowerCase().trim();
+            if (lowerLimit === 'inf' || lowerLimit === 'infinity') {
+              normalizedLimit = null;
+            } else {
+              // Try to parse as a number, only accept if it's a finite number
+              const parsed = Number(limit);
+              normalizedLimit = Number.isFinite(parsed) ? parsed : null;
+            }
+          }
+        }
         return {
           current: (usage as any).current ?? 0,
-          limit: (usage as any).limit ?? null,
+          limit: normalizedLimit,
         };
       }
       // If usage is a number or other type, return null

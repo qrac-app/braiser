@@ -119,10 +119,16 @@ export const createAuth = (
 };
 
 // Example function for getting the current user
-// Feel free to edit, omit, etc.
+// Returns null if user is not authenticated (instead of throwing)
 export const getCurrentUser = query({
   args: {},
   handler: async (ctx) => {
-    return authComponent.getAuthUser(ctx);
+    try {
+      return await authComponent.getAuthUser(ctx);
+    } catch {
+      // Return null if user is not authenticated (instead of throwing)
+      // This allows components to check auth state without crashing
+      return null;
+    }
   },
 });

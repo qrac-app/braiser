@@ -1,10 +1,8 @@
 import { useNavigate } from '@tanstack/react-router';
-import { useQuery } from 'convex/react';
+import { Authenticated, useQuery } from 'convex/react';
 import { api } from '@convex/_generated/api';
-import { toast } from 'sonner';
 import { authClient } from '~/lib/auth-client';
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar';
-import { getErrorMessage } from '~/lib/error-utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,21 +21,25 @@ function getUserInitials(name: string | undefined): string {
   return name[0].toUpperCase() || 'U';
 }
 
-export function UserMenu() {
+function UserMenuContent() {
   const navigate = useNavigate();
   const user = useQuery(api.auth.getCurrentUser);
 
   const handleSignOut = async () => {
     try {
-      await authClient.signOut();
-      navigate({ to: '/' });
+      // Sign out first, but don't wait for it to complete
+      const signOutPromise = authClient.signOut();
+
+      // Immediately navigate using window.location for instant unmounting
+      // This ensures all components unmount before queries can fail
+      window.location.href = '/';
+
+      // Wait for sign out to complete in the background
+      await signOutPromise;
     } catch (error) {
+      // If sign out fails, the user is already navigating away
+      // Log the error but don't show it since we're redirecting
       console.error('Sign out failed:', error);
-      toast.error('Failed to sign out', {
-        description: getErrorMessage(
-          error instanceof Error ? error : new Error(String(error)),
-        ),
-      });
     }
   };
 
@@ -45,7 +47,7 @@ export function UserMenu() {
     if (user === undefined) {
       return 'Loading user';
     }
-    if (user.name) {
+    if (user?.name) {
       return `Open menu for ${user.name}`;
     }
     return 'Open user menu';
@@ -60,6 +62,10 @@ export function UserMenu() {
         >
           {user === undefined ? (
             <div className="h-9 w-9 animate-pulse rounded-full bg-muted" />
+          ) : user === null ? (
+            <Avatar className="h-9 w-9">
+              <AvatarFallback>U</AvatarFallback>
+            </Avatar>
           ) : (
             <Avatar className="h-9 w-9">
               {user.image && (
@@ -90,10 +96,26 @@ export function UserMenu() {
             <DropdownMenuSeparator />
           </>
         )}
+        <DropdownMenuItem
+          onClick={() =>
+            navigate({ to: '/settings', search: { tab: 'profile' } })
+          }
+        >
+          Settings
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
           Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+export function UserMenu() {
+  return (
+    <Authenticated>
+      <UserMenuContent />
+    </Authenticated>
   );
 }

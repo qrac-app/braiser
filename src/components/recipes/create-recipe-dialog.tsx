@@ -2,7 +2,7 @@
 
 import { api } from '@convex/_generated/api';
 import { useNavigate } from '@tanstack/react-router';
-import { useMutation } from 'convex/react';
+import { useAction } from 'convex/react';
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -57,7 +57,7 @@ export function CreateRecipeDialog({
   onOpenChange,
 }: CreateRecipeDialogProps) {
   const navigate = useNavigate();
-  const createRecipe = useMutation(api.recipes.createRecipe);
+  const createRecipe = useAction(api.recipes.createRecipe);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');

@@ -52,6 +52,11 @@ export function getErrorMessage(error: string | Error): string {
     return '⚠️ The service is temporarily unavailable. Please try again in a moment.';
   }
 
+  // Recipe limit errors - preserve the actual error message
+  if (errorLower.includes('recipe limit')) {
+    return errorMessage;
+  }
+
   // Generic error fallback
   return '⚠️ Failed to generate response. Please try again.';
 }

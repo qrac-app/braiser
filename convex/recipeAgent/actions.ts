@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import { api, components } from '../_generated/api';
 import { action, query } from '../_generated/server';
 import { authComponent } from '../auth';
+import { autumn } from '../autumn';
 import { recipeAgent } from './agent';
 import { getAuthenticatedUserId, streamTextWithRetry } from './utils';
 
@@ -23,6 +24,23 @@ export const createRecipeThread = action({
       }
 
       const userId = await getAuthenticatedUserId(ctx);
+
+      // Check AI chat access before creating thread
+      const { data: access, error: accessError } = await autumn.check(ctx, {
+        featureId: 'ai_chat',
+      });
+
+      if (accessError || !access) {
+        throw new Error(
+          `Unable to verify AI chat access: ${accessError?.message || 'Unknown error'}`,
+        );
+      }
+
+      if (!access.allowed) {
+        throw new Error(
+          'AI chat limit reached. Upgrade to Pro for unlimited AI messages.',
+        );
+      }
 
       // Create thread
       const result = await recipeAgent.createThread(ctx, {
@@ -70,6 +88,12 @@ export const createRecipeThread = action({
         threadId,
       });
 
+      // Track AI chat usage
+      await autumn.track(ctx, {
+        featureId: 'ai_chat',
+        value: 1,
+      });
+
       return { threadId };
     } catch (error) {
       if (error instanceof Error) {
@@ -105,6 +129,23 @@ export const sendRecipeMessage = action({
       }
 
       const userId = await getAuthenticatedUserId(ctx);
+
+      // Check AI chat access before sending message
+      const { data: access, error: accessError } = await autumn.check(ctx, {
+        featureId: 'ai_chat',
+      });
+
+      if (accessError || !access) {
+        throw new Error(
+          `Unable to verify AI chat access: ${accessError?.message || 'Unknown error'}`,
+        );
+      }
+
+      if (!access.allowed) {
+        throw new Error(
+          'AI chat limit reached. Upgrade to Pro for unlimited AI messages.',
+        );
+      }
 
       // Validate thread→recipe linkage before continuing
       const threadRecipe = await ctx.runQuery(
@@ -158,6 +199,12 @@ export const sendRecipeMessage = action({
       // Update last message timestamp
       await ctx.runMutation(api.recipeThreads.updateThreadLastMessage, {
         threadId: args.threadId,
+      });
+
+      // Track AI chat usage
+      await autumn.track(ctx, {
+        featureId: 'ai_chat',
+        value: 1,
       });
 
       return null;

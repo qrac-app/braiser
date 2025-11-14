@@ -1147,63 +1147,78 @@ export const listProposals = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const userId = await getAuthenticatedUserId(ctx);
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
 
-    // Check view permission
-    const recipe = await ctx.db.get(args.recipeId);
-    if (!recipe) {
-      throw new Error('Recipe not found');
-    }
+      // Check view permission
+      const recipe = await ctx.db.get(args.recipeId);
+      if (!recipe) {
+        throw new Error('Recipe not found');
+      }
 
-    if (
-      recipe.visibility !== 'public' &&
-      recipe.createdBy !== userId &&
-      !recipe.collaborators.includes(userId)
-    ) {
-      const collaborator = await ctx.db
-        .query('recipeCollaborators')
-        .withIndex('by_recipe_user', (q) =>
-          q.eq('recipeId', args.recipeId).eq('userId', userId),
-        )
-        .unique();
-      if (!collaborator) {
-        throw new Error(
-          'You do not have permission to view proposals for this recipe',
+      if (
+        recipe.visibility !== 'public' &&
+        recipe.createdBy !== userId &&
+        !recipe.collaborators.includes(userId)
+      ) {
+        const collaborator = await ctx.db
+          .query('recipeCollaborators')
+          .withIndex('by_recipe_user', (q) =>
+            q.eq('recipeId', args.recipeId).eq('userId', userId),
+          )
+          .unique();
+        if (!collaborator) {
+          throw new Error(
+            'You do not have permission to view proposals for this recipe',
+          );
+        }
+      }
+
+      let proposalsQuery = ctx.db
+        .query('proposals')
+        .withIndex('by_recipe_status', (q: any) =>
+          q.eq('recipeId', args.recipeId),
+        );
+
+      if (args.status) {
+        proposalsQuery = proposalsQuery.filter((q: any) =>
+          q.eq(q.field('status'), args.status),
         );
       }
+
+      const proposals = await proposalsQuery.order('desc').collect();
+
+      return proposals.map((p) => ({
+        _id: p._id,
+        _creationTime: p._creationTime,
+        threadId: p.threadId,
+        createdBy: p.createdBy,
+        createdAt: p.createdAt,
+        status: p.status,
+        category: p.category,
+        description: p.description,
+        appliedVersionId: p.appliedVersionId,
+        operations: p.operations.map((op) => ({
+          type: op.type,
+          target: op.target,
+          targetId: op.targetId,
+          position: op.position,
+        })),
+      }));
+    } catch (error) {
+      // Handle unauthenticated state gracefully (e.g., during sign-out)
+      // Return empty array instead of throwing to prevent errors during auth transitions
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (
+        errorMessage.includes('Unauthenticated') ||
+        errorMessage.includes('Invalid user session')
+      ) {
+        return [];
+      }
+      // Re-throw unexpected errors
+      throw error;
     }
-
-    let proposalsQuery = ctx.db
-      .query('proposals')
-      .withIndex('by_recipe_status', (q: any) =>
-        q.eq('recipeId', args.recipeId),
-      );
-
-    if (args.status) {
-      proposalsQuery = proposalsQuery.filter((q: any) =>
-        q.eq(q.field('status'), args.status),
-      );
-    }
-
-    const proposals = await proposalsQuery.order('desc').collect();
-
-    return proposals.map((p) => ({
-      _id: p._id,
-      _creationTime: p._creationTime,
-      threadId: p.threadId,
-      createdBy: p.createdBy,
-      createdAt: p.createdAt,
-      status: p.status,
-      category: p.category,
-      description: p.description,
-      appliedVersionId: p.appliedVersionId,
-      operations: p.operations.map((op) => ({
-        type: op.type,
-        target: op.target,
-        targetId: op.targetId,
-        position: op.position,
-      })),
-    }));
   },
 });
 

@@ -1,6 +1,8 @@
 import { v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { action, mutation, query } from './_generated/server';
 import { authComponent } from './auth';
+import { autumn } from './autumn';
+import { api } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 
 /**
@@ -116,9 +118,10 @@ async function checkViewPermission(
 }
 
 /**
- * Create a new recipe with initial version
+ * Internal mutation to create a recipe (without limit check)
+ * This is called by the createRecipe action after limit verification
  */
-export const createRecipe = mutation({
+export const createRecipeInternal = mutation({
   args: {
     title: v.string(),
     description: v.optional(v.string()),
@@ -167,6 +170,7 @@ export const createRecipe = mutation({
   }),
   handler: async (ctx, args) => {
     const userId = await getAuthenticatedUserId(ctx);
+
     const now = Date.now();
 
     // Split metadata into recipe-level and version-level metadata
@@ -219,7 +223,89 @@ export const createRecipe = mutation({
       currentVersionId: versionId,
     });
 
+    // Track recipe creation usage
+    await autumn.track(ctx, {
+      featureId: 'recipe_limit',
+      value: 1,
+    });
+
     return { recipeId, versionId };
+  },
+});
+
+/**
+ * Create a new recipe with initial version (with limit check)
+ * This is the public API that should be called from the frontend
+ */
+export const createRecipe = action({
+  args: {
+    title: v.string(),
+    description: v.optional(v.string()),
+    visibility: v.optional(
+      v.union(v.literal('private'), v.literal('shared'), v.literal('public')),
+    ),
+    ingredients: v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        amount: v.optional(v.string()),
+        unit: v.optional(v.string()),
+        order: v.number(),
+      }),
+    ),
+    steps: v.array(
+      v.object({
+        id: v.string(),
+        content: v.string(),
+        order: v.number(),
+      }),
+    ),
+    notes: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          content: v.string(),
+          order: v.number(),
+        }),
+      ),
+    ),
+    metadata: v.optional(
+      v.object({
+        servings: v.optional(v.number()),
+        prepTime: v.optional(v.number()),
+        cookTime: v.optional(v.number()),
+        tags: v.optional(v.array(v.string())),
+        cuisine: v.optional(v.string()),
+        difficulty: v.optional(v.string()),
+      }),
+    ),
+  },
+  returns: v.object({
+    recipeId: v.id('recipes'),
+    versionId: v.id('recipeVersions'),
+  }),
+  handler: async (ctx, args) => {
+    // Check recipe limit before creating
+    const { data: access, error: accessError } = await autumn.check(ctx, {
+      featureId: 'recipe_limit',
+    });
+
+    if (accessError || !access) {
+      throw new Error(
+        `Unable to verify recipe limit: ${accessError?.message || 'Unknown error'}`,
+      );
+    }
+
+    if (!access.allowed) {
+      throw new Error(
+        "Recipe limit reached. You've reached your limit of 5 recipes. Upgrade to Pro for more recipes.",
+      );
+    }
+
+    // Call the internal mutation to create the recipe
+    const result: { recipeId: Id<'recipes'>; versionId: Id<'recipeVersions'> } =
+      await ctx.runMutation(api.recipes.createRecipeInternal, args);
+    return result;
   },
 });
 
@@ -260,9 +346,24 @@ export const getRecipe = query({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const userId = await getAuthenticatedUserId(ctx);
-    await checkViewPermission(ctx, args.recipeId, userId);
-    return await ctx.db.get(args.recipeId);
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
+      await checkViewPermission(ctx, args.recipeId, userId);
+      return await ctx.db.get(args.recipeId);
+    } catch (error) {
+      // Handle unauthenticated state gracefully (e.g., during sign-out)
+      // Return null instead of throwing to prevent errors during auth transitions
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (
+        errorMessage.includes('Unauthenticated') ||
+        errorMessage.includes('Invalid user session')
+      ) {
+        return null;
+      }
+      // Re-throw unexpected errors
+      throw error;
+    }
   },
 });
 
@@ -326,22 +427,37 @@ export const getCurrentVersion = query({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const userId = await getAuthenticatedUserId(ctx);
-    await checkViewPermission(ctx, args.recipeId, userId);
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
+      await checkViewPermission(ctx, args.recipeId, userId);
 
-    const recipe = await ctx.db.get(args.recipeId);
-    if (!recipe) {
-      return null;
+      const recipe = await ctx.db.get(args.recipeId);
+      if (!recipe) {
+        return null;
+      }
+
+      if (!recipe.currentVersionId) {
+        return null;
+      }
+
+      const result: Doc<'recipeVersions'> | null = await ctx.db.get(
+        recipe.currentVersionId,
+      );
+      return result;
+    } catch (error) {
+      // Handle unauthenticated state gracefully (e.g., during sign-out)
+      // Return null instead of throwing to prevent errors during auth transitions
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (
+        errorMessage.includes('Unauthenticated') ||
+        errorMessage.includes('Invalid user session')
+      ) {
+        return null;
+      }
+      // Re-throw unexpected errors
+      throw error;
     }
-
-    if (!recipe.currentVersionId) {
-      return null;
-    }
-
-    const result: Doc<'recipeVersions'> | null = await ctx.db.get(
-      recipe.currentVersionId,
-    );
-    return result;
   },
 });
 
@@ -583,8 +699,23 @@ export const listRecipes = query({
     }),
   ),
   handler: async (ctx) => {
-    const userId = await getAuthenticatedUserId(ctx);
-    return await getUserAccessibleRecipes(ctx, userId);
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
+      return await getUserAccessibleRecipes(ctx, userId);
+    } catch (error) {
+      // Handle unauthenticated state gracefully (e.g., during sign-out)
+      // Return empty array instead of throwing to prevent errors during auth transitions
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (
+        errorMessage.includes('Unauthenticated') ||
+        errorMessage.includes('Invalid user session')
+      ) {
+        return [];
+      }
+      // Re-throw unexpected errors
+      throw error;
+    }
   },
 });
 
@@ -612,27 +743,42 @@ export const searchRecipes = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const userId = await getAuthenticatedUserId(ctx);
-    const queryLower = args.searchQuery.toLowerCase().trim();
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
+      const queryLower = args.searchQuery.toLowerCase().trim();
 
-    // Return empty array if search query is empty
-    if (queryLower.length === 0) {
-      return [];
+      // Return empty array if search query is empty
+      if (queryLower.length === 0) {
+        return [];
+      }
+
+      // Get all accessible recipes
+      const recipes = await getUserAccessibleRecipes(ctx, userId);
+
+      // Filter recipes by search query (title or description)
+      return recipes
+        .filter((r) => {
+          const titleMatch = r.title.toLowerCase().includes(queryLower);
+          const descriptionMatch = r.description
+            ? r.description.toLowerCase().includes(queryLower)
+            : false;
+          return titleMatch || descriptionMatch;
+        })
+        .slice(0, 10); // Limit to top 10 matches
+    } catch (error) {
+      // Handle unauthenticated state gracefully (e.g., during sign-out)
+      // Return empty array instead of throwing to prevent errors during auth transitions
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (
+        errorMessage.includes('Unauthenticated') ||
+        errorMessage.includes('Invalid user session')
+      ) {
+        return [];
+      }
+      // Re-throw unexpected errors
+      throw error;
     }
-
-    // Get all accessible recipes
-    const recipes = await getUserAccessibleRecipes(ctx, userId);
-
-    // Filter recipes by search query (title or description)
-    return recipes
-      .filter((r) => {
-        const titleMatch = r.title.toLowerCase().includes(queryLower);
-        const descriptionMatch = r.description
-          ? r.description.toLowerCase().includes(queryLower)
-          : false;
-        return titleMatch || descriptionMatch;
-      })
-      .slice(0, 10); // Limit to top 10 matches
   },
 });
 

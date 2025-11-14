@@ -17,6 +17,7 @@ import appCss from '~/styles/app.css?url';
 import { authClient } from '~/lib/auth-client';
 import { fetchAuth } from '~/lib/auth-utils';
 import { Toaster } from '~/components/ui/sonner';
+import { AutumnWrapper } from '~/components/autumn-wrapper';
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
@@ -88,9 +89,11 @@ function RootComponent() {
         client={context.convexClient}
         authClient={authClient}
       >
-        <RootDocument>
-          <Outlet />
-        </RootDocument>
+        <AutumnWrapper>
+          <RootDocument>
+            <Outlet />
+          </RootDocument>
+        </AutumnWrapper>
       </ConvexBetterAuthProvider>
     </Sentry.ErrorBoundary>
   );

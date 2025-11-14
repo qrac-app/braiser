@@ -12,6 +12,7 @@ import {
 } from '~/components/ui/card';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
+import { Logo } from '~/components/layout/logo';
 
 export const Route = createFileRoute('/_unauthenticated/')({
   component: Home,
@@ -67,7 +68,7 @@ function Home() {
       <main className="min-h-screen p-8 flex items-center justify-center">
         <div className="w-full max-w-md">
           <div className="text-center mb-8">
-            <h1 className="text-5xl font-bold mb-2">braiser</h1>
+            <Logo className="h-16 sm:h-20 mx-auto mb-2 block" />
             <p className="text-gray-600 dark:text-gray-400">
               Your AI-powered recipe companion
             </p>

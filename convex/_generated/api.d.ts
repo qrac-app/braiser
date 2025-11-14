@@ -9,6 +9,8 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as autumn from "../autumn.js";
+import type * as autumnFeatures from "../autumnFeatures.js";
 import type * as betterAuth__generated_api from "../betterAuth/_generated/api.js";
 import type * as betterAuth__generated_server from "../betterAuth/_generated/server.js";
 import type * as betterAuth_adapter from "../betterAuth/adapter.js";
@@ -28,6 +30,7 @@ import type * as recipeImages from "../recipeImages.js";
 import type * as recipeThreads from "../recipeThreads.js";
 import type * as recipes from "../recipes.js";
 import type * as tasks from "../tasks.js";
+import type * as users from "../users.js";
 import type * as versionHelpers from "../versionHelpers.js";
 
 import type {
@@ -46,6 +49,8 @@ import type {
  */
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  autumn: typeof autumn;
+  autumnFeatures: typeof autumnFeatures;
   "betterAuth/_generated/api": typeof betterAuth__generated_api;
   "betterAuth/_generated/server": typeof betterAuth__generated_server;
   "betterAuth/adapter": typeof betterAuth_adapter;
@@ -65,6 +70,7 @@ declare const fullApi: ApiFromModules<{
   recipeThreads: typeof recipeThreads;
   recipes: typeof recipes;
   tasks: typeof tasks;
+  users: typeof users;
   versionHelpers: typeof versionHelpers;
 }>;
 declare const fullApiWithMounts: typeof fullApi;
@@ -3895,4 +3901,5 @@ export declare const components: {
       >;
     };
   };
+  autumn: {};
 };

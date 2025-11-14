@@ -79,18 +79,6 @@ export function useRecipeChatMessages(recipeId: Id<'recipes'>) {
     // Start with a copy of results to avoid mutating the original
     const messages = [...results];
 
-    // Debug: Log message count and roles to help diagnose missing messages
-    if (process.env.NODE_ENV === 'development' && messages.length > 0) {
-      console.log('[RecipeChat] Messages from backend:', {
-        count: messages.length,
-        roles: messages.map((m) => m.role),
-        hasUserMessages: messages.some((m) => m.role === 'user'),
-        messageIds: messages.map(
-          (m) => (m as any).id ?? (m as any)._id ?? 'no-id',
-        ),
-      });
-    }
-
     // Deduplicate messages by id and content (handle cases where same message appears twice)
     const seenIds = new Set<string>();
     const seenContent = new Set<string>(); // Also track by content for messages without IDs

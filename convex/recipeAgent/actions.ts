@@ -5,7 +5,12 @@ import { api, components } from '../_generated/api';
 import { action, query } from '../_generated/server';
 import { authComponent } from '../auth';
 import { recipeAgent } from './agent';
-import { getAuthenticatedUserId, streamTextWithRetry } from './utils';
+import {
+  ensureAIChatAccess,
+  getAuthenticatedAuthUserId,
+  streamTextWithRetry,
+  trackAIChatUsage,
+} from './utils';
 
 // Create a new recipe thread and send an initial message
 export const createRecipeThread = action({
@@ -22,7 +27,10 @@ export const createRecipeThread = action({
         throw new Error('Prompt cannot be empty');
       }
 
-      const userId = await getAuthenticatedUserId(ctx);
+      const userId = await getAuthenticatedAuthUserId(ctx);
+
+      // Check AI chat access before creating thread
+      await ensureAIChatAccess(ctx);
 
       // Create thread
       const result = await recipeAgent.createThread(ctx, {
@@ -62,6 +70,23 @@ export const createRecipeThread = action({
               : String(streamError),
         });
         throw new Error('Failed to generate response. Please try again.');
+      }
+
+      // Track AI chat usage immediately after thread creation succeeds
+      // This ensures usage is recorded even if the linking mutation fails
+      try {
+        await trackAIChatUsage(ctx);
+      } catch (trackingError) {
+        console.error('Failed to track AI chat usage in createRecipeThread:', {
+          userId,
+          threadId,
+          recipeId: args.recipeId,
+          error:
+            trackingError instanceof Error
+              ? trackingError.message
+              : String(trackingError),
+        });
+        // Continue execution - don't let tracking errors prevent linking
       }
 
       // Link thread to recipe
@@ -104,7 +129,10 @@ export const sendRecipeMessage = action({
         throw new Error('Prompt cannot be empty');
       }
 
-      const userId = await getAuthenticatedUserId(ctx);
+      const userId = await getAuthenticatedAuthUserId(ctx);
+
+      // Check AI chat access before sending message
+      await ensureAIChatAccess(ctx);
 
       // Validate thread→recipe linkage before continuing
       const threadRecipe = await ctx.runQuery(
@@ -153,6 +181,23 @@ export const sendRecipeMessage = action({
               : String(streamError),
         });
         throw new Error('Failed to generate response. Please try again.');
+      }
+
+      // Track AI chat usage immediately after streamText succeeds
+      // This ensures usage is recorded even if the timestamp update fails
+      try {
+        await trackAIChatUsage(ctx);
+      } catch (trackingError) {
+        console.error('Failed to track AI chat usage in sendRecipeMessage:', {
+          userId,
+          threadId: args.threadId,
+          recipeId: args.recipeId,
+          error:
+            trackingError instanceof Error
+              ? trackingError.message
+              : String(trackingError),
+        });
+        // Continue execution - don't let tracking errors prevent timestamp update
       }
 
       // Update last message timestamp

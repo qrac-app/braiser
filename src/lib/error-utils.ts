@@ -43,6 +43,16 @@ export function getErrorMessage(error: string | Error): string {
     return '⚠️ Authentication error. Please refresh the page and try again.';
   }
 
+  // Authorization errors
+  if (
+    errorLower.includes('403') ||
+    errorLower.includes('forbidden') ||
+    errorLower.includes('permission denied') ||
+    errorLower.includes('insufficient permissions')
+  ) {
+    return '⚠️ Access denied. You don’t have permission to perform this action.';
+  }
+
   // Service unavailable errors
   if (
     errorLower.includes('503') ||
@@ -50,6 +60,11 @@ export function getErrorMessage(error: string | Error): string {
     errorLower.includes('temporarily unavailable')
   ) {
     return '⚠️ The service is temporarily unavailable. Please try again in a moment.';
+  }
+
+  // Recipe limit errors - preserve the actual error message
+  if (errorLower.includes('recipe limit')) {
+    return errorMessage;
   }
 
   // Generic error fallback

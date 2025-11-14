@@ -119,10 +119,19 @@ export const createAuth = (
 };
 
 // Example function for getting the current user
-// Feel free to edit, omit, etc.
+// Returns null if user is not authenticated (instead of throwing)
 export const getCurrentUser = query({
   args: {},
   handler: async (ctx) => {
-    return authComponent.getAuthUser(ctx);
+    try {
+      return await authComponent.getAuthUser(ctx);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // Only treat explicit unauthenticated cases as null
+      if (/unauth|not\s*auth|no\s*session/i.test(msg)) return null;
+      // Log unexpected failures for visibility and rethrow
+      console.error('getCurrentUser unexpected error:', err);
+      throw err;
+    }
   },
 });

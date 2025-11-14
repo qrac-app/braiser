@@ -8,7 +8,7 @@ export function Logo({ className }: LogoProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 600 160"
+      viewBox="0 0 380 150"
       role="img"
       aria-label="braiser logo"
       className={cn('w-auto', className)}

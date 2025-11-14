@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
-import { Authenticated, useAction, useMutation, useQuery } from 'convex/react';
+import { Authenticated, useAction, useQuery } from 'convex/react';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu';
 import { CreateRecipeDialog } from '~/components/recipes/create-recipe-dialog';
+import { useAutumnFeatures } from '~/components/settings/settings-hooks';
 
 export const Route = createFileRoute('/_authenticated/dashboard')({
   component: Dashboard,
@@ -31,8 +32,12 @@ function Dashboard() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
   const recipes = useQuery(api.recipes.listRecipes, {});
-  const createRecipe = useMutation(api.recipes.createRecipe);
+  const createRecipe = useAction(api.recipes.createRecipe);
   const getImageUrl = useAction(api.recipeImages.getImageUrl);
+
+  // Check recipe limit
+  const { recipeAccess, recipeUsage, refetch } = useAutumnFeatures();
+
   const [imageUrls, setImageUrls] = useState<Map<Id<'recipes'>, string | null>>(
     new Map(),
   );
@@ -83,6 +88,10 @@ function Dashboard() {
 
   const handleCreateRecipe = async () => {
     if (isCreating) return;
+    // Double-check on client side before making the call
+    if (recipeAccess && !recipeAccess.allowed) {
+      return;
+    }
     setIsCreating(true);
     try {
       const result = await createRecipe({
@@ -90,6 +99,8 @@ function Dashboard() {
         ingredients: [],
         steps: [],
       });
+      // Refetch Autumn features to update limit UI immediately
+      refetch();
       navigate({ to: `/recipes/${result.recipeId}` });
     } catch (error) {
       console.error('Failed to create recipe:', error);
@@ -97,28 +108,50 @@ function Dashboard() {
     }
   };
 
+  // Determine if create button should be disabled
+  const canCreateRecipe = recipeAccess?.allowed !== false;
+  const isDisabled = isCreating || !canCreateRecipe;
+
+  // Create message for when limit is reached
+  const limitMessage = !canCreateRecipe
+    ? recipeUsage
+      ? `Recipe limit reached (${recipeUsage.current}/${recipeUsage.limit ?? '∞'}). Upgrade to Pro for more recipes.`
+      : 'Recipe limit reached. Upgrade to Pro for more recipes.'
+    : null;
+
   return (
     <Authenticated>
       <main className="min-h-screen p-8">
         <div className="max-w-6xl mx-auto">
-          <div className="flex justify-end items-center mb-8">
+          <div className="flex flex-col items-end gap-2 mb-8">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button disabled={isCreating}>
+                <Button disabled={isDisabled}>
                   <PlusIcon className="mr-2 h-4 w-4" />
                   Create Recipe
                   <ChevronDownIcon className="ml-2 h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleCreateRecipe}>
+                <DropdownMenuItem
+                  onClick={handleCreateRecipe}
+                  disabled={!canCreateRecipe}
+                >
                   Create Empty Recipe
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setIsCreateDialogOpen(true)}>
+                <DropdownMenuItem
+                  onClick={() => setIsCreateDialogOpen(true)}
+                  disabled={!canCreateRecipe}
+                >
                   Create Recipe with Form
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            {limitMessage && (
+              <p className="text-sm text-muted-foreground text-right">
+                {limitMessage}
+              </p>
+            )}
           </div>
 
           {recipes === undefined ? (
@@ -132,25 +165,36 @@ function Dashboard() {
                 <p className="text-muted-foreground mb-4">
                   Create your first recipe to get started
                 </p>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button disabled={isCreating}>
-                      <PlusIcon className="mr-2 h-4 w-4" />
-                      Create Recipe
-                      <ChevronDownIcon className="ml-2 h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={handleCreateRecipe}>
-                      Create Empty Recipe
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => setIsCreateDialogOpen(true)}
-                    >
-                      Create Recipe with Form
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <div className="flex flex-col items-center gap-2">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button disabled={isDisabled}>
+                        <PlusIcon className="mr-2 h-4 w-4" />
+                        Create Recipe
+                        <ChevronDownIcon className="ml-2 h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onClick={handleCreateRecipe}
+                        disabled={!canCreateRecipe}
+                      >
+                        Create Empty Recipe
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setIsCreateDialogOpen(true)}
+                        disabled={!canCreateRecipe}
+                      >
+                        Create Recipe with Form
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  {limitMessage && (
+                    <p className="text-sm text-muted-foreground">
+                      {limitMessage}
+                    </p>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ) : (

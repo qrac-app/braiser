@@ -1,30 +1,8 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { components } from './_generated/api';
-import { authComponent } from './auth';
+import { getAuthenticatedUserId, isAuthError } from './authUtils';
 import type { Id } from './_generated/dataModel';
-
-/**
- * Get authenticated user ID from users table, throwing if not authenticated
- */
-async function getAuthenticatedUserId(ctx: any): Promise<Id<'users'>> {
-  const authUser = await authComponent.getAuthUser(ctx);
-  if (!authUser._id) {
-    throw new Error('Invalid user session. Please log in again.');
-  }
-
-  // Look up user in users table by authId
-  const user = await ctx.db
-    .query('users')
-    .withIndex('authId', (q: any) => q.eq('authId', authUser._id))
-    .unique();
-
-  if (!user) {
-    throw new Error('User not found in users table');
-  }
-
-  return user._id;
-}
 
 /**
  * Check if user has permission to edit a recipe
@@ -1147,63 +1125,75 @@ export const listProposals = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const userId = await getAuthenticatedUserId(ctx);
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
 
-    // Check view permission
-    const recipe = await ctx.db.get(args.recipeId);
-    if (!recipe) {
-      throw new Error('Recipe not found');
-    }
+      // Check view permission
+      const recipe = await ctx.db.get(args.recipeId);
+      if (!recipe) {
+        throw new Error('Recipe not found');
+      }
 
-    if (
-      recipe.visibility !== 'public' &&
-      recipe.createdBy !== userId &&
-      !recipe.collaborators.includes(userId)
-    ) {
-      const collaborator = await ctx.db
-        .query('recipeCollaborators')
-        .withIndex('by_recipe_user', (q) =>
-          q.eq('recipeId', args.recipeId).eq('userId', userId),
-        )
-        .unique();
-      if (!collaborator) {
-        throw new Error(
-          'You do not have permission to view proposals for this recipe',
+      if (
+        recipe.visibility !== 'public' &&
+        recipe.createdBy !== userId &&
+        !recipe.collaborators.includes(userId)
+      ) {
+        const collaborator = await ctx.db
+          .query('recipeCollaborators')
+          .withIndex('by_recipe_user', (q) =>
+            q.eq('recipeId', args.recipeId).eq('userId', userId),
+          )
+          .unique();
+        if (!collaborator) {
+          throw new Error(
+            'You do not have permission to view proposals for this recipe',
+          );
+        }
+      }
+
+      let proposalsQuery = ctx.db
+        .query('proposals')
+        .withIndex('by_recipe_status', (q: any) =>
+          q.eq('recipeId', args.recipeId),
+        );
+
+      if (args.status) {
+        proposalsQuery = proposalsQuery.filter((q: any) =>
+          q.eq(q.field('status'), args.status),
         );
       }
+
+      const proposals = await proposalsQuery.order('desc').collect();
+
+      return proposals.map((p) => ({
+        _id: p._id,
+        _creationTime: p._creationTime,
+        threadId: p.threadId,
+        createdBy: p.createdBy,
+        createdAt: p.createdAt,
+        status: p.status,
+        category: p.category,
+        description: p.description,
+        appliedVersionId: p.appliedVersionId,
+        operations: p.operations.map((op) => ({
+          type: op.type,
+          target: op.target,
+          targetId: op.targetId,
+          position: op.position,
+        })),
+      }));
+    } catch (error) {
+      // Handle unauthenticated state gracefully (e.g., during sign-out)
+      // Return empty array instead of throwing to prevent errors during auth transitions
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (isAuthError(errorMessage)) {
+        return [];
+      }
+      // Re-throw unexpected errors
+      throw error;
     }
-
-    let proposalsQuery = ctx.db
-      .query('proposals')
-      .withIndex('by_recipe_status', (q: any) =>
-        q.eq('recipeId', args.recipeId),
-      );
-
-    if (args.status) {
-      proposalsQuery = proposalsQuery.filter((q: any) =>
-        q.eq(q.field('status'), args.status),
-      );
-    }
-
-    const proposals = await proposalsQuery.order('desc').collect();
-
-    return proposals.map((p) => ({
-      _id: p._id,
-      _creationTime: p._creationTime,
-      threadId: p.threadId,
-      createdBy: p.createdBy,
-      createdAt: p.createdAt,
-      status: p.status,
-      category: p.category,
-      description: p.description,
-      appliedVersionId: p.appliedVersionId,
-      operations: p.operations.map((op) => ({
-        type: op.type,
-        target: op.target,
-        targetId: op.targetId,
-        position: op.position,
-      })),
-    }));
   },
 });
 

@@ -1,6 +1,6 @@
 import { api } from '@convex/_generated/api';
 import { createFileRoute } from '@tanstack/react-router';
-import { Authenticated, useQuery } from 'convex/react';
+import { Authenticated, useAction, useQuery } from 'convex/react';
 import { ArrowLeftIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
@@ -46,10 +46,14 @@ function RecipeDetail() {
   const { tab } = Route.useSearch();
   const navigate = Route.useNavigate();
   const activeTab = tab;
-  const [isChatVisible, setIsChatVisible] = useState(true);
+  const [aiChatAllowed, setAiChatAllowed] = useState<boolean | null>(null);
+  const [isChatVisible, setIsChatVisible] = useState(false);
   const [showChatButton, setShowChatButton] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const chatPanelRef = useRef<ImperativePanelHandle>(null);
+  const checkAIChatAccess = useAction(api.autumnFeatures.checkAIChatAccess);
+  const isMountedRef = useRef(true);
+  const timeoutHandlesRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
   // Update URL when tab changes
   const setActiveTab = (newTab: string) => {
@@ -76,6 +80,89 @@ function RecipeDetail() {
     status: 'pending',
   });
 
+  // Check AI chat access with retry logic for auth race conditions
+  useEffect(() => {
+    isMountedRef.current = true;
+    let retryCount = 0;
+    const maxRetries = 5; // Increased retries to handle slower auth propagation
+    const baseDelay = 300; // Start with 300ms
+
+    const checkAccess = async (): Promise<void> => {
+      try {
+        const result = await checkAIChatAccess({});
+
+        // Check if unmounted after async operation
+        if (!isMountedRef.current) {
+          return;
+        }
+
+        // Check if we got AUTH_PENDING error
+        if (result.error === 'AUTH_PENDING' && retryCount < maxRetries) {
+          retryCount++;
+          // Exponential backoff: 300ms, 600ms, 1200ms, 2400ms, 4800ms
+          const delay = baseDelay * Math.pow(2, retryCount - 1);
+          const timeoutHandle = setTimeout(() => {
+            if (isMountedRef.current) {
+              checkAccess();
+            }
+          }, delay);
+          timeoutHandlesRef.current.push(timeoutHandle);
+          return;
+        }
+
+        // If retries exhausted with AUTH_PENDING, explicitly set to false
+        if (result.error === 'AUTH_PENDING' && retryCount >= maxRetries) {
+          setAiChatAllowed(false);
+          return;
+        }
+
+        // Only set state if we got a valid result (not AUTH_PENDING)
+        if (result.error !== 'AUTH_PENDING') {
+          setAiChatAllowed(result.allowed);
+          // Only show chat if feature is enabled
+          if (result.allowed) {
+            setIsChatVisible(true);
+          }
+        }
+      } catch (error) {
+        // Check if unmounted after async operation
+        if (!isMountedRef.current) {
+          return;
+        }
+
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        // Retry on auth errors
+        if (
+          (errorMessage.includes('No customer identifier') ||
+            errorMessage.includes('Unauthenticated')) &&
+          retryCount < maxRetries
+        ) {
+          retryCount++;
+          const delay = baseDelay * Math.pow(2, retryCount - 1);
+          const timeoutHandle = setTimeout(() => {
+            if (isMountedRef.current) {
+              checkAccess();
+            }
+          }, delay);
+          timeoutHandlesRef.current.push(timeoutHandle);
+          return;
+        }
+        console.error('Error checking AI chat access:', error);
+        setAiChatAllowed(false);
+      }
+    };
+
+    checkAccess();
+
+    // Cleanup: cancel all pending timeouts and mark as unmounted
+    return () => {
+      isMountedRef.current = false;
+      timeoutHandlesRef.current.forEach((handle) => clearTimeout(handle));
+      timeoutHandlesRef.current = [];
+    };
+  }, [checkAIChatAccess]);
+
   // Determine which tabs have pending proposals based on actual operations
   const hasIngredientProposals =
     pendingProposals?.some((p) =>
@@ -96,6 +183,12 @@ function RecipeDetail() {
 
   // Handle chat visibility changes with animation
   useEffect(() => {
+    // Only handle chat visibility if AI chat is allowed
+    if (aiChatAllowed !== true) {
+      setShowChatButton(false);
+      return;
+    }
+
     if (chatPanelRef.current) {
       if (isChatVisible) {
         chatPanelRef.current.expand();
@@ -109,7 +202,7 @@ function RecipeDetail() {
         return () => clearTimeout(timer);
       }
     }
-  }, [isChatVisible]);
+  }, [isChatVisible, aiChatAllowed]);
 
   if (recipe === undefined) {
     return (
@@ -162,7 +255,7 @@ function RecipeDetail() {
               <RecipeHeader
                 recipe={recipe}
                 recipeId={recipeId as Id<'recipes'>}
-                showChatButton={showChatButton}
+                showChatButton={aiChatAllowed === true ? showChatButton : false}
                 onShowChat={() => setIsChatVisible(true)}
               />
 
@@ -288,32 +381,34 @@ function RecipeDetail() {
             </div>
           </Panel>
 
-          {isChatVisible && (
+          {aiChatAllowed === true && isChatVisible && (
             <PanelResizeHandle
               className="w-2 bg-border hover:bg-primary/20 transition-colors cursor-col-resize"
               onDragging={setIsResizing}
             />
           )}
           {/* Right Column: Chat Interface */}
-          <Panel
-            ref={chatPanelRef}
-            defaultSize={35}
-            minSize={20}
-            collapsible
-            collapsedSize={0}
-            className={cn(
-              'flex flex-col min-h-0 overflow-hidden',
-              !isResizing && 'transition-all duration-300 ease-in-out',
-            )}
-          >
-            <RecipeChat
-              recipeId={recipeId as Id<'recipes'>}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-              isVisible={isChatVisible}
-              onHide={() => setIsChatVisible(false)}
-            />
-          </Panel>
+          {aiChatAllowed === true && (
+            <Panel
+              ref={chatPanelRef}
+              defaultSize={35}
+              minSize={20}
+              collapsible
+              collapsedSize={0}
+              className={cn(
+                'flex flex-col min-h-0 overflow-hidden',
+                !isResizing && 'transition-all duration-300 ease-in-out',
+              )}
+            >
+              <RecipeChat
+                recipeId={recipeId as Id<'recipes'>}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                isVisible={isChatVisible}
+                onHide={() => setIsChatVisible(false)}
+              />
+            </Panel>
+          )}
         </PanelGroup>
       </RecipePageLayout>
     </Authenticated>

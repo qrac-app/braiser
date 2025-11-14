@@ -10,6 +10,7 @@ import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { getErrorMessage } from '~/lib/error-utils';
+import { cn } from '~/lib/utils';
 
 interface RecipeHeaderProps {
   recipe: NonNullable<
@@ -173,17 +174,6 @@ export function RecipeHeader({
                 {recipe.title}
               </h1>
             )}
-            {showChatButton && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onShowChat}
-                className="flex items-center gap-2 shrink-0 ml-auto animate-in slide-in-from-right-5 fade-in-0 duration-300"
-              >
-                <Sparkles className="h-4 w-4" />
-                Recipe Assistant
-              </Button>
-            )}
           </div>
           {titleError && (
             <Alert variant="destructive" className="mb-2">
@@ -219,6 +209,30 @@ export function RecipeHeader({
             <Loader2Icon className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         )}
+        {/* Recipe Assistant Button - Right side, after image */}
+        <div
+          className={cn(
+            'shrink-0 transition-opacity duration-300',
+            showChatButton ? 'opacity-100' : 'opacity-0 pointer-events-none',
+          )}
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onShowChat}
+            className={cn(
+              'flex items-center gap-2',
+              showChatButton
+                ? 'animate-in slide-in-from-right-5 fade-in-0 duration-300'
+                : '',
+            )}
+            tabIndex={showChatButton ? 0 : -1}
+            aria-hidden={!showChatButton}
+          >
+            <Sparkles className="h-4 w-4" />
+            Recipe Assistant
+          </Button>
+        </div>
       </div>
     </div>
   );

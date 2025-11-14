@@ -3,6 +3,41 @@ import { action, mutation } from './_generated/server';
 import { autumn } from './autumn';
 
 /**
+ * Normalizes the access object from autumn.check() to handle unlimited features.
+ * If the usage limit is null, undefined, Infinity, 'inf', or 'Infinity',
+ * the feature is considered unlimited and allowed is set to true.
+ *
+ * @param access - The access data object from autumn.check()
+ * @returns A normalized access object with allowed properly set for unlimited features
+ */
+export function normalizeAutumnAccess(access: {
+  allowed: boolean;
+  usage?: unknown;
+}): { allowed: boolean } {
+  // Check if feature is unlimited based on usage limit
+  // If limit is null, Infinity, or "inf", the feature is unlimited
+  // This handles cases where Autumn check might not properly recognize unlimited features
+  const usage = access.usage;
+  if (usage && typeof usage === 'object') {
+    const limit = (usage as any).limit;
+    // If limit is null, undefined, Infinity, or the string "inf", feature is unlimited
+    if (
+      limit === null ||
+      limit === undefined ||
+      limit === Infinity ||
+      limit === 'inf' ||
+      limit === 'Infinity'
+    ) {
+      return { allowed: true };
+    }
+  }
+
+  return {
+    allowed: access.allowed,
+  };
+}
+
+/**
  * Check if user can create more recipes
  */
 export const checkRecipeLimit = action({
@@ -31,26 +66,10 @@ export const checkRecipeLimit = action({
         return { allowed: false, error: error?.message || 'Unknown error' };
       }
 
-      // Check if feature is unlimited based on usage limit
-      // If limit is null, Infinity, or "inf", the feature is unlimited
-      // This handles cases where Autumn check might not properly recognize unlimited features
-      const usage = data.usage;
-      if (usage && typeof usage === 'object') {
-        const limit = (usage as any).limit;
-        // If limit is null, undefined, Infinity, or the string "inf", feature is unlimited
-        if (
-          limit === null ||
-          limit === undefined ||
-          limit === Infinity ||
-          limit === 'inf' ||
-          limit === 'Infinity'
-        ) {
-          return { allowed: true };
-        }
-      }
-
+      // Normalize access to handle unlimited features
+      const normalized = normalizeAutumnAccess(data);
       return {
-        allowed: data.allowed,
+        allowed: normalized.allowed,
       };
     } catch (error) {
       // Catch any unhandled errors (like from identify function)

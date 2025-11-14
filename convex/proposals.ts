@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { components } from './_generated/api';
-import { getAuthenticatedUserId } from './authUtils';
+import { getAuthenticatedUserId, isAuthError } from './authUtils';
 import type { Id } from './_generated/dataModel';
 
 /**
@@ -1188,10 +1188,7 @@ export const listProposals = query({
       // Return empty array instead of throwing to prevent errors during auth transitions
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      if (
-        errorMessage.includes('Unauthenticated') ||
-        errorMessage.includes('Invalid user session')
-      ) {
+      if (isAuthError(errorMessage)) {
         return [];
       }
       // Re-throw unexpected errors

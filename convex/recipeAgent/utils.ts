@@ -2,13 +2,14 @@ import { google } from '@ai-sdk/google';
 import { generateText } from 'ai';
 import { authComponent } from '../auth';
 import { autumn } from '../autumn';
+import { normalizeAutumnAccess } from '../autumnFeatures';
 
 /**
  * Get authenticated auth user ID (for actions).
- * 
+ *
  * Actions don't have database access, so this returns the auth user ID directly
  * as a string, rather than looking up the user in the users table.
- * 
+ *
  * For queries and mutations, use getAuthenticatedUserId from authUtils.ts instead,
  * which returns the user's ID from the users table.
  */
@@ -125,7 +126,9 @@ export async function ensureAIChatAccess(ctx: any): Promise<void> {
     throw new Error(errorMessage);
   }
 
-  if (!access.allowed) {
+  // Normalize access to handle unlimited features
+  const normalized = normalizeAutumnAccess(access);
+  if (!normalized.allowed) {
     throw new Error(
       'AI chat limit reached. Upgrade to Pro for unlimited AI messages.',
     );

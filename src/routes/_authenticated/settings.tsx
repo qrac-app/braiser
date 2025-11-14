@@ -30,7 +30,6 @@ function Settings() {
   // Update URL when tab changes
   const setActiveTab = (newTab: TabValue) => {
     navigate({
-      to: '/settings',
       search: { tab: newTab },
       replace: true,
     });

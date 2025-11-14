@@ -52,6 +52,8 @@ function RecipeDetail() {
   const [isResizing, setIsResizing] = useState(false);
   const chatPanelRef = useRef<ImperativePanelHandle>(null);
   const checkAIChatAccess = useAction(api.autumnFeatures.checkAIChatAccess);
+  const isMountedRef = useRef(true);
+  const timeoutHandlesRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
   // Update URL when tab changes
   const setActiveTab = (newTab: string) => {
@@ -80,6 +82,7 @@ function RecipeDetail() {
 
   // Check AI chat access with retry logic for auth race conditions
   useEffect(() => {
+    isMountedRef.current = true;
     let retryCount = 0;
     const maxRetries = 5; // Increased retries to handle slower auth propagation
     const baseDelay = 300; // Start with 300ms
@@ -88,13 +91,29 @@ function RecipeDetail() {
       try {
         const result = await checkAIChatAccess({});
 
+        // Check if unmounted after async operation
+        if (!isMountedRef.current) {
+          return;
+        }
+
         // Check if we got AUTH_PENDING error
         if (result.error === 'AUTH_PENDING' && retryCount < maxRetries) {
           retryCount++;
           // Exponential backoff: 300ms, 600ms, 1200ms, 2400ms, 4800ms
           const delay = baseDelay * Math.pow(2, retryCount - 1);
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          return checkAccess();
+          const timeoutHandle = setTimeout(() => {
+            if (isMountedRef.current) {
+              checkAccess();
+            }
+          }, delay);
+          timeoutHandlesRef.current.push(timeoutHandle);
+          return;
+        }
+
+        // If retries exhausted with AUTH_PENDING, explicitly set to false
+        if (result.error === 'AUTH_PENDING' && retryCount >= maxRetries) {
+          setAiChatAllowed(false);
+          return;
         }
 
         // Only set state if we got a valid result (not AUTH_PENDING)
@@ -106,6 +125,11 @@ function RecipeDetail() {
           }
         }
       } catch (error) {
+        // Check if unmounted after async operation
+        if (!isMountedRef.current) {
+          return;
+        }
+
         const errorMessage =
           error instanceof Error ? error.message : String(error);
         // Retry on auth errors
@@ -116,8 +140,13 @@ function RecipeDetail() {
         ) {
           retryCount++;
           const delay = baseDelay * Math.pow(2, retryCount - 1);
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          return checkAccess();
+          const timeoutHandle = setTimeout(() => {
+            if (isMountedRef.current) {
+              checkAccess();
+            }
+          }, delay);
+          timeoutHandlesRef.current.push(timeoutHandle);
+          return;
         }
         console.error('Error checking AI chat access:', error);
         setAiChatAllowed(false);
@@ -125,6 +154,13 @@ function RecipeDetail() {
     };
 
     checkAccess();
+
+    // Cleanup: cancel all pending timeouts and mark as unmounted
+    return () => {
+      isMountedRef.current = false;
+      timeoutHandlesRef.current.forEach((handle) => clearTimeout(handle));
+      timeoutHandlesRef.current = [];
+    };
   }, [checkAIChatAccess]);
 
   // Determine which tabs have pending proposals based on actual operations

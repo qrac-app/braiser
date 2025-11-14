@@ -43,15 +43,6 @@ export function getErrorMessage(error: string | Error): string {
     return '⚠️ Authentication error. Please refresh the page and try again.';
   }
 
-  if (
-    errorLower.includes('401') ||
-    errorLower.includes('unauthorized') ||
-    errorLower.includes('authentication') ||
-    errorLower.includes('invalid user session')
-  ) {
-    return '⚠️ Authentication error. Please refresh the page and try again.';
-  }
-
   // Authorization errors
   if (
     errorLower.includes('403') ||

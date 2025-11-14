@@ -3,6 +3,7 @@ import { action, mutation, query } from './_generated/server';
 import { autumn } from './autumn';
 import { api } from './_generated/api';
 import { getAuthenticatedUserId, isAuthError } from './authUtils';
+import { normalizeAutumnAccess } from './autumnFeatures';
 import type { Doc, Id } from './_generated/dataModel';
 
 /**
@@ -262,7 +263,13 @@ export const createRecipe = action({
     recipeId: v.id('recipes'),
     versionId: v.id('recipeVersions'),
   }),
-  handler: async (ctx, args) => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{
+    recipeId: Id<'recipes'>;
+    versionId: Id<'recipeVersions'>;
+  }> => {
     // Check recipe limit before creating
     const { data: access, error: accessError } = await autumn.check(ctx, {
       featureId: 'recipe_limit',
@@ -274,7 +281,9 @@ export const createRecipe = action({
       );
     }
 
-    if (!access.allowed) {
+    // Normalize access to handle unlimited features
+    const normalized = normalizeAutumnAccess(access);
+    if (!normalized.allowed) {
       throw new Error(
         "Recipe limit reached. You've reached your limit of 5 recipes. Upgrade to Pro for more recipes.",
       );

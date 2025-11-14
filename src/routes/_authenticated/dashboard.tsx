@@ -36,7 +36,7 @@ function Dashboard() {
   const getImageUrl = useAction(api.recipeImages.getImageUrl);
 
   // Check recipe limit
-  const { recipeAccess, recipeUsage } = useAutumnFeatures();
+  const { recipeAccess, recipeUsage, refetch } = useAutumnFeatures();
 
   const [imageUrls, setImageUrls] = useState<Map<Id<'recipes'>, string | null>>(
     new Map(),
@@ -99,6 +99,8 @@ function Dashboard() {
         ingredients: [],
         steps: [],
       });
+      // Refetch Autumn features to update limit UI immediately
+      refetch();
       navigate({ to: `/recipes/${result.recipeId}` });
     } catch (error) {
       console.error('Failed to create recipe:', error);

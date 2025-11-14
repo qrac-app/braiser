@@ -2,8 +2,15 @@ import { Autumn } from '@useautumn/convex';
 import { components } from './_generated/api';
 import { authComponent } from './auth';
 
+const autumnSecretKey = process.env.AUTUMN_SECRET_KEY;
+if (!autumnSecretKey) {
+  throw new Error(
+    'AUTUMN_SECRET_KEY environment variable is required but not set. Please configure it in your Convex dashboard or environment variables.',
+  );
+}
+
 export const autumn = new Autumn(components.autumn, {
-  secretKey: process.env.AUTUMN_SECRET_KEY ?? '',
+  secretKey: autumnSecretKey,
   identify: async (ctx: any) => {
     try {
       const user = await authComponent.getAuthUser(ctx);

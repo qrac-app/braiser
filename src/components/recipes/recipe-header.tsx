@@ -226,6 +226,8 @@ export function RecipeHeader({
                 ? 'animate-in slide-in-from-right-5 fade-in-0 duration-300'
                 : '',
             )}
+            tabIndex={showChatButton ? 0 : -1}
+            aria-hidden={!showChatButton}
           >
             <Sparkles className="h-4 w-4" />
             Recipe Assistant

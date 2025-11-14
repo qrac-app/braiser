@@ -1,31 +1,9 @@
 import { v } from 'convex/values';
 import { action, mutation, query } from './_generated/server';
-import { authComponent } from './auth';
 import { autumn } from './autumn';
 import { api } from './_generated/api';
+import { getAuthenticatedUserId, isAuthError } from './authUtils';
 import type { Doc, Id } from './_generated/dataModel';
-
-/**
- * Get authenticated user ID from users table, throwing if not authenticated
- */
-async function getAuthenticatedUserId(ctx: any): Promise<Id<'users'>> {
-  const authUser = await authComponent.getAuthUser(ctx);
-  if (!authUser._id) {
-    throw new Error('Invalid user session. Please log in again.');
-  }
-
-  // Look up user in users table by authId
-  const user = await ctx.db
-    .query('users')
-    .withIndex('authId', (q: any) => q.eq('authId', authUser._id))
-    .unique();
-
-  if (!user) {
-    throw new Error('User not found in users table');
-  }
-
-  return user._id;
-}
 
 /**
  * Check if user has permission to edit a recipe
@@ -355,10 +333,7 @@ export const getRecipe = query({
       // Return null instead of throwing to prevent errors during auth transitions
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      if (
-        errorMessage.includes('Unauthenticated') ||
-        errorMessage.includes('Invalid user session')
-      ) {
+      if (isAuthError(errorMessage)) {
         return null;
       }
       // Re-throw unexpected errors
@@ -449,10 +424,7 @@ export const getCurrentVersion = query({
       // Return null instead of throwing to prevent errors during auth transitions
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      if (
-        errorMessage.includes('Unauthenticated') ||
-        errorMessage.includes('Invalid user session')
-      ) {
+      if (isAuthError(errorMessage)) {
         return null;
       }
       // Re-throw unexpected errors
@@ -707,10 +679,7 @@ export const listRecipes = query({
       // Return empty array instead of throwing to prevent errors during auth transitions
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      if (
-        errorMessage.includes('Unauthenticated') ||
-        errorMessage.includes('Invalid user session')
-      ) {
+      if (isAuthError(errorMessage)) {
         return [];
       }
       // Re-throw unexpected errors
@@ -770,10 +739,7 @@ export const searchRecipes = query({
       // Return empty array instead of throwing to prevent errors during auth transitions
       const errorMessage =
         error instanceof Error ? error.message : String(error);
-      if (
-        errorMessage.includes('Unauthenticated') ||
-        errorMessage.includes('Invalid user session')
-      ) {
+      if (isAuthError(errorMessage)) {
         return [];
       }
       // Re-throw unexpected errors

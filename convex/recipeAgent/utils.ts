@@ -1,9 +1,18 @@
 import { google } from '@ai-sdk/google';
 import { generateText } from 'ai';
 import { authComponent } from '../auth';
+import { autumn } from '../autumn';
 
-// Helper to get authenticated user ID
-export async function getAuthenticatedUserId(ctx: any): Promise<string> {
+/**
+ * Get authenticated auth user ID (for actions).
+ * 
+ * Actions don't have database access, so this returns the auth user ID directly
+ * as a string, rather than looking up the user in the users table.
+ * 
+ * For queries and mutations, use getAuthenticatedUserId from authUtils.ts instead,
+ * which returns the user's ID from the users table.
+ */
+export async function getAuthenticatedAuthUserId(ctx: any): Promise<string> {
   const authUser = await authComponent.getAuthUser(ctx);
   if (!authUser._id) {
     throw new Error('Invalid user session. Please log in again.');
@@ -94,4 +103,42 @@ ${truncatedContent}`,
     console.error('Error checking recipe content with LLM:', error);
     return true;
   }
+}
+
+/**
+ * Ensures the user has access to AI chat feature via Autumn.
+ * Throws an error if access check fails or access is not allowed.
+ * Logs failures for debugging Autumn connectivity or configuration issues.
+ */
+export async function ensureAIChatAccess(ctx: any): Promise<void> {
+  const { data: access, error: accessError } = await autumn.check(ctx, {
+    featureId: 'ai_chat',
+  });
+
+  if (accessError || !access) {
+    const errorMessage = `Unable to verify AI chat access: ${accessError?.message || 'Unknown error'}`;
+    console.error('Autumn AI chat access check failed:', {
+      error: accessError,
+      hasAccess: !!access,
+      errorMessage: accessError?.message,
+    });
+    throw new Error(errorMessage);
+  }
+
+  if (!access.allowed) {
+    throw new Error(
+      'AI chat limit reached. Upgrade to Pro for unlimited AI messages.',
+    );
+  }
+}
+
+/**
+ * Tracks AI chat usage via Autumn.
+ * Records usage for quota enforcement after successful operations.
+ */
+export async function trackAIChatUsage(ctx: any): Promise<void> {
+  await autumn.track(ctx, {
+    featureId: 'ai_chat',
+    value: 1,
+  });
 }

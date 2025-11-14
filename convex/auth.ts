@@ -125,10 +125,13 @@ export const getCurrentUser = query({
   handler: async (ctx) => {
     try {
       return await authComponent.getAuthUser(ctx);
-    } catch {
-      // Return null if user is not authenticated (instead of throwing)
-      // This allows components to check auth state without crashing
-      return null;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // Only treat explicit unauthenticated cases as null
+      if (/unauth|not\s*auth|no\s*session/i.test(msg)) return null;
+      // Log unexpected failures for visibility and rethrow
+      console.error('getCurrentUser unexpected error:', err);
+      throw err;
     }
   },
 });

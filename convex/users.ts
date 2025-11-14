@@ -1,29 +1,7 @@
 import { v } from 'convex/values';
 import { query } from './_generated/server';
-import { authComponent } from './auth';
+import { getAuthenticatedUserId } from './authUtils';
 import type { Id } from './_generated/dataModel';
-
-/**
- * Get authenticated user ID from users table, throwing if not authenticated
- */
-async function getAuthenticatedUserId(ctx: any): Promise<Id<'users'>> {
-  const authUser = await authComponent.getAuthUser(ctx);
-  if (!authUser._id) {
-    throw new Error('Invalid user session. Please log in again.');
-  }
-
-  // Look up user in users table by authId
-  const user = await ctx.db
-    .query('users')
-    .withIndex('authId', (q: any) => q.eq('authId', authUser._id))
-    .unique();
-
-  if (!user) {
-    throw new Error('User not found in users table');
-  }
-
-  return user._id;
-}
 
 /**
  * Get user statistics

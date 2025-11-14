@@ -4,9 +4,13 @@ import { v } from 'convex/values';
 import { api, components } from '../_generated/api';
 import { action, query } from '../_generated/server';
 import { authComponent } from '../auth';
-import { autumn } from '../autumn';
 import { recipeAgent } from './agent';
-import { getAuthenticatedUserId, streamTextWithRetry } from './utils';
+import {
+  ensureAIChatAccess,
+  getAuthenticatedAuthUserId,
+  streamTextWithRetry,
+  trackAIChatUsage,
+} from './utils';
 
 // Create a new recipe thread and send an initial message
 export const createRecipeThread = action({
@@ -23,24 +27,10 @@ export const createRecipeThread = action({
         throw new Error('Prompt cannot be empty');
       }
 
-      const userId = await getAuthenticatedUserId(ctx);
+      const userId = await getAuthenticatedAuthUserId(ctx);
 
       // Check AI chat access before creating thread
-      const { data: access, error: accessError } = await autumn.check(ctx, {
-        featureId: 'ai_chat',
-      });
-
-      if (accessError || !access) {
-        throw new Error(
-          `Unable to verify AI chat access: ${accessError?.message || 'Unknown error'}`,
-        );
-      }
-
-      if (!access.allowed) {
-        throw new Error(
-          'AI chat limit reached. Upgrade to Pro for unlimited AI messages.',
-        );
-      }
+      await ensureAIChatAccess(ctx);
 
       // Create thread
       const result = await recipeAgent.createThread(ctx, {
@@ -89,10 +79,7 @@ export const createRecipeThread = action({
       });
 
       // Track AI chat usage
-      await autumn.track(ctx, {
-        featureId: 'ai_chat',
-        value: 1,
-      });
+      await trackAIChatUsage(ctx);
 
       return { threadId };
     } catch (error) {
@@ -128,24 +115,10 @@ export const sendRecipeMessage = action({
         throw new Error('Prompt cannot be empty');
       }
 
-      const userId = await getAuthenticatedUserId(ctx);
+      const userId = await getAuthenticatedAuthUserId(ctx);
 
       // Check AI chat access before sending message
-      const { data: access, error: accessError } = await autumn.check(ctx, {
-        featureId: 'ai_chat',
-      });
-
-      if (accessError || !access) {
-        throw new Error(
-          `Unable to verify AI chat access: ${accessError?.message || 'Unknown error'}`,
-        );
-      }
-
-      if (!access.allowed) {
-        throw new Error(
-          'AI chat limit reached. Upgrade to Pro for unlimited AI messages.',
-        );
-      }
+      await ensureAIChatAccess(ctx);
 
       // Validate thread→recipe linkage before continuing
       const threadRecipe = await ctx.runQuery(
@@ -202,10 +175,7 @@ export const sendRecipeMessage = action({
       });
 
       // Track AI chat usage
-      await autumn.track(ctx, {
-        featureId: 'ai_chat',
-        value: 1,
-      });
+      await trackAIChatUsage(ctx);
 
       return null;
     } catch (error) {

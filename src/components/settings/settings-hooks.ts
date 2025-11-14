@@ -1,5 +1,5 @@
 import { useAction } from 'convex/react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '@convex/_generated/api';
 
 export interface RecipeAccess {
@@ -25,13 +25,20 @@ export function useAutumnFeatures() {
   const [recipeUsage, setRecipeUsage] = useState<FeatureUsage | null>(null);
   const [aiChatUsage, setAiChatUsage] = useState<FeatureUsage | null>(null);
 
+  // Reload key to trigger refetch
+  const [reloadKey, setReloadKey] = useState(0);
+
   // Load Autumn data with retry logic for auth race conditions
   useEffect(() => {
+    const isMountedRef = { current: true };
     let retryCount = 0;
     const maxRetries = 5; // Increased retries to handle slower auth propagation
     const baseDelay = 300; // Start with 300ms
 
     const loadAutumnData = async (): Promise<void> => {
+      // Early return if component unmounted before starting
+      if (!isMountedRef.current) return;
+
       try {
         const [access, chatAccess, usage, chatUsage] = await Promise.all([
           checkRecipeLimit({}),
@@ -40,6 +47,10 @@ export function useAutumnFeatures() {
           getAIChatUsage({}),
         ]);
 
+        // Early return if component unmounted after async operations
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (!isMountedRef.current) return;
+
         // Check if any returned AUTH_PENDING error or null (for usage)
         const hasAuthPending =
           access.error === 'AUTH_PENDING' ||
@@ -47,7 +58,8 @@ export function useAutumnFeatures() {
           (usage === null && retryCount < maxRetries) ||
           (chatUsage === null && retryCount < maxRetries);
 
-        if (hasAuthPending && retryCount < maxRetries) {
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (hasAuthPending && retryCount < maxRetries && isMountedRef.current) {
           retryCount++;
           // Exponential backoff: 300ms, 600ms, 1200ms, 2400ms, 4800ms
           const delay = baseDelay * Math.pow(2, retryCount - 1);
@@ -55,44 +67,73 @@ export function useAutumnFeatures() {
           return loadAutumnData();
         }
 
-        // Only set state if we got valid results (not AUTH_PENDING)
-        if (access.error !== 'AUTH_PENDING') {
-          setRecipeAccess(access);
-        }
-        if (chatAccess.error !== 'AUTH_PENDING') {
-          setAiChatAccess(chatAccess);
-        }
-        if (usage !== null) {
-          setRecipeUsage(usage);
-        }
-        if (chatUsage !== null) {
-          setAiChatUsage(chatUsage);
+        // Only set state if we got valid results (not AUTH_PENDING) and component is still mounted
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (isMountedRef.current) {
+          if (access.error !== 'AUTH_PENDING') {
+            setRecipeAccess(access);
+          }
+          if (chatAccess.error !== 'AUTH_PENDING') {
+            setAiChatAccess(chatAccess);
+          }
+          if (usage !== null) {
+            setRecipeUsage(usage);
+          }
+          if (chatUsage !== null) {
+            setAiChatUsage(chatUsage);
+          }
         }
       } catch (error) {
+        // Early return if component unmounted
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (!isMountedRef.current) return;
+
         const errorMessage =
           error instanceof Error ? error.message : String(error);
         // Retry on auth errors
         if (
           (errorMessage.includes('No customer identifier') ||
             errorMessage.includes('Unauthenticated')) &&
-          retryCount < maxRetries
+          retryCount < maxRetries &&
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+          isMountedRef.current
         ) {
           retryCount++;
           const delay = baseDelay * Math.pow(2, retryCount - 1);
           await new Promise((resolve) => setTimeout(resolve, delay));
           return loadAutumnData();
         }
-        console.error('Error loading Autumn data:', error);
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (isMountedRef.current) {
+          console.error('Error loading Autumn data:', error);
+        }
       }
     };
 
     loadAutumnData();
-  }, [checkRecipeLimit, checkAIChatAccess, getRecipeUsage, getAIChatUsage]);
+
+    // Cleanup: mark as unmounted
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [
+    checkRecipeLimit,
+    checkAIChatAccess,
+    getRecipeUsage,
+    getAIChatUsage,
+    reloadKey,
+  ]);
+
+  // Expose refetch function
+  const refetch = useCallback(() => {
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   return {
     recipeAccess,
     aiChatAccess,
     recipeUsage,
     aiChatUsage,
+    refetch,
   };
 }

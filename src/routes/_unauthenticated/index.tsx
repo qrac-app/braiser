@@ -48,8 +48,12 @@ function Home() {
       }
       // Redirect to dashboard after successful authentication
       navigate({ to: '/dashboard' });
-    } catch (err: any) {
-      setError(err?.message || 'Authentication failed. Please try again.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Authentication failed. Please try again.';
+      setError(message);
     } finally {
       setIsSubmitting(false);
     }

@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as authUtils from "../authUtils.js";
 import type * as autumn from "../autumn.js";
 import type * as autumnFeatures from "../autumnFeatures.js";
 import type * as betterAuth__generated_api from "../betterAuth/_generated/api.js";
@@ -49,6 +50,7 @@ import type {
  */
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  authUtils: typeof authUtils;
   autumn: typeof autumn;
   autumnFeatures: typeof autumnFeatures;
   "betterAuth/_generated/api": typeof betterAuth__generated_api;

@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Unauthenticated, useConvexAuth } from 'convex/react';
 import { useState } from 'react';
 import { authClient } from '~/lib/auth-client';
+import { getAuthErrorMessage } from '~/lib/error-utils';
 import { Button } from '~/components/ui/button';
 import {
   Card,
@@ -12,6 +13,7 @@ import {
 } from '~/components/ui/card';
 import { Input } from '~/components/ui/input';
 import { Label } from '~/components/ui/label';
+import { Alert, AlertDescription } from '~/components/ui/alert';
 import { Logo } from '~/components/layout/logo';
 
 export const Route = createFileRoute('/_unauthenticated/')({
@@ -34,26 +36,36 @@ function Home() {
     setIsSubmitting(true);
 
     try {
+      let result;
       if (isSignUp) {
-        await authClient.signUp.email({
+        result = await authClient.signUp.email({
           email,
           password,
           name,
         });
       } else {
-        await authClient.signIn.email({
+        result = await authClient.signIn.email({
           email,
           password,
         });
       }
-      // Redirect to dashboard after successful authentication
+
+      // Check if the result contains an error (Better Auth may return errors in result object)
+      // Better Auth can return errors in various formats: { error: ... } or throw errors
+      const resultObj = result as
+        | { error?: unknown; data?: unknown }
+        | null
+        | undefined;
+      if (resultObj && 'error' in resultObj && resultObj.error) {
+        setError(getAuthErrorMessage(resultObj.error));
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Only redirect if authentication was successful (no error in result)
       navigate({ to: '/dashboard' });
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Authentication failed. Please try again.';
-      setError(message);
+      setError(getAuthErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -127,9 +139,9 @@ function Home() {
                   />
                 </div>
                 {error && (
-                  <div className="text-sm text-red-600 dark:text-red-400">
-                    {error}
-                  </div>
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
                 )}
                 <Button
                   type="submit"

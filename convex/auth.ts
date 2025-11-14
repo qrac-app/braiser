@@ -10,6 +10,38 @@ import type { DataModel } from './_generated/dataModel';
 
 const siteUrl = process.env.SITE_URL!;
 
+// Custom error class for email whitelist validation
+class EmailNotAuthorizedError extends Error {
+  code = 'EMAIL_NOT_AUTHORIZED' as const;
+  constructor(message: string) {
+    super(message);
+    this.name = 'EmailNotAuthorizedError';
+  }
+}
+
+// Parse allowed emails from environment variable (comma-separated)
+// ALLOWED_EMAILS is required - authentication is restricted to whitelisted emails
+const getAllowedEmails = (): Array<string> => {
+  const allowedEmailsEnv = process.env.ALLOWED_EMAILS;
+  if (!allowedEmailsEnv || allowedEmailsEnv.trim() === '') {
+    throw new Error(
+      'ALLOWED_EMAILS environment variable is required. Please set it in your Convex dashboard.',
+    );
+  }
+  const emails = allowedEmailsEnv
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email.length > 0);
+
+  if (emails.length === 0) {
+    throw new Error(
+      'ALLOWED_EMAILS must contain at least one valid email address.',
+    );
+  }
+
+  return emails;
+};
+
 const authFunctions: AuthFunctions = internal.auth;
 
 // The component client has methods needed for integrating Convex with Better Auth,
@@ -24,6 +56,29 @@ export const authComponent = createClient<DataModel, typeof authSchema>(
     triggers: {
       user: {
         onCreate: async (ctx, user) => {
+          // Validate email against whitelist (required)
+          const allowedEmails = getAllowedEmails();
+          const normalizedEmail = user.email.toLowerCase().trim();
+
+          if (!allowedEmails.includes(normalizedEmail)) {
+            // Delete the user from BetterAuth since they're not authorized
+            await ctx.runMutation(components.betterAuth.adapter.deleteOne, {
+              input: {
+                model: 'user',
+                where: [
+                  {
+                    field: '_id',
+                    operator: 'eq',
+                    value: user._id,
+                  },
+                ],
+              },
+            });
+            throw new EmailNotAuthorizedError(
+              'This email address is not authorized to sign up. Please contact an administrator.',
+            );
+          }
+
           const existingUsers = await ctx.db.query('users').collect();
           const isFirstUser = existingUsers.length === 0;
           const userRole = isFirstUser ? 'admin' : user.role || 'user';

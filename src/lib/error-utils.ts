@@ -95,3 +95,59 @@ export function isTransientError(error: string | Error): boolean {
     errorLower.includes('temporarily unavailable')
   );
 }
+
+/**
+ * Parses an authentication error (sign-in or sign-up) and returns a generic,
+ * user-friendly message that does not reveal specific failure reasons.
+ * This follows security best practices by not distinguishing between
+ * email/password errors or user existence.
+ */
+export function getAuthErrorMessage(error: unknown): string {
+  // Extract error message from various possible error formats
+  let errorMessage = '';
+
+  if (error instanceof Error) {
+    errorMessage = error.message;
+  } else if (typeof error === 'string') {
+    errorMessage = error;
+  } else if (error && typeof error === 'object') {
+    // Handle error objects with message property
+    const errorObj = error as Record<string, unknown>;
+    if (typeof errorObj.message === 'string') {
+      errorMessage = errorObj.message;
+    } else if (typeof errorObj.error === 'string') {
+      errorMessage = errorObj.error;
+    } else {
+      errorMessage = String(error);
+    }
+  } else {
+    errorMessage = String(error);
+  }
+
+  const errorLower = errorMessage.toLowerCase();
+
+  // Check for FAILED_TO_CREATE_USER error (from email whitelist validation)
+  if (error && typeof error === 'object') {
+    const errorObj = error as Record<string, unknown>;
+    if (errorObj.code === 'FAILED_TO_CREATE_USER') {
+      return 'Invalid email. Please contact an administrator.';
+    }
+  }
+
+  // Network errors - provide specific feedback for connectivity issues
+  if (
+    errorLower.includes('network') ||
+    errorLower.includes('timeout') ||
+    errorLower.includes('econnreset') ||
+    errorLower.includes('etimedout') ||
+    errorLower.includes('econnrefused') ||
+    errorLower.includes('fetch failed') ||
+    errorLower.includes('failed to fetch')
+  ) {
+    return 'Network error. Please check your connection and try again.';
+  }
+
+  // All authentication failures (sign-in and sign-up) return the same generic message
+  // This prevents information disclosure about whether an email exists or which field is wrong
+  return 'Invalid email or password. Please try again.';
+}

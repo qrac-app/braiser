@@ -84,7 +84,7 @@ function Home() {
         <div className="w-full max-w-md">
           <div className="text-center mb-8">
             <Logo className="h-16 sm:h-20 mx-auto mb-2 block" />
-            <p className="text-gray-600 dark:text-gray-400">
+            <p className="text-muted-foreground">
               Your AI-powered recipe companion
             </p>
           </div>

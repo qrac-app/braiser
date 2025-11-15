@@ -20,13 +20,13 @@ export function Logo({ className }: LogoProps) {
         fontWeight="600"
         fontSize="110"
       >
-        <text x="20" y="110" fill="#2E2B27">
+        <text x="20" y="110" fill="#2E2B27" className="dark:fill-foreground">
           br
         </text>
-        <text x="117" y="110" fill="#E67E22">
+        <text x="117" y="110" fill="#E67E22" className="dark:fill-[#F5A742]">
           ai
         </text>
-        <text x="200" y="110" fill="#2E2B27">
+        <text x="200" y="110" fill="#2E2B27" className="dark:fill-foreground">
           ser
         </text>
       </g>

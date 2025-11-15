@@ -1191,6 +1191,10 @@ export const listProposals = query({
       if (isAuthError(errorMessage)) {
         return [];
       }
+      // Also handle "Recipe not found" gracefully (e.g., after deletion)
+      if (errorMessage === 'Recipe not found') {
+        return [];
+      }
       // Re-throw unexpected errors
       throw error;
     }

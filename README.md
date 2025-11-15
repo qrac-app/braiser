@@ -77,10 +77,6 @@ braiser/
 └── package.json     # Dependencies and scripts
 ```
 
-## Development Notes
-
-⚠️ **Note**: The tasks feature currently in the codebase is part of a proof-of-concept and will be removed in future updates as the recipe-focused features are developed.
-
 ## License
 
 [Add your license here]

@@ -136,16 +136,27 @@ export const getRecipeThreads = query({
     }),
   ),
   handler: async (ctx, args) => {
-    const userId = await getAuthenticatedUserId(ctx);
-    await checkViewPermission(ctx, args.recipeId, userId);
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
+      await checkViewPermission(ctx, args.recipeId, userId);
 
-    const threads = await ctx.db
-      .query('recipeThreads')
-      .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
-      .order('desc')
-      .collect();
+      const threads = await ctx.db
+        .query('recipeThreads')
+        .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
+        .order('desc')
+        .collect();
 
-    return threads;
+      return threads;
+    } catch (error) {
+      // Handle "Recipe not found" gracefully (e.g., after deletion)
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      if (errorMessage === 'Recipe not found') {
+        return [];
+      }
+      // Re-throw other errors
+      throw error;
+    }
   },
 });
 

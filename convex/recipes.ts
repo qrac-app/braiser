@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { action, mutation, query } from './_generated/server';
 import { autumn } from './autumn';
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
 import { getAuthenticatedUserId, isAuthError } from './authUtils';
 import { normalizeAutumnAccess } from './autumnFeatures';
 import type { Doc, Id } from './_generated/dataModel';
@@ -345,6 +345,10 @@ export const getRecipe = query({
       if (isAuthError(errorMessage)) {
         return null;
       }
+      // Also handle "Recipe not found" gracefully (e.g., after deletion)
+      if (errorMessage === 'Recipe not found') {
+        return null;
+      }
       // Re-throw unexpected errors
       throw error;
     }
@@ -434,6 +438,10 @@ export const getCurrentVersion = query({
       const errorMessage =
         error instanceof Error ? error.message : String(error);
       if (isAuthError(errorMessage)) {
+        return null;
+      }
+      // Also handle "Recipe not found" gracefully (e.g., after deletion)
+      if (errorMessage === 'Recipe not found') {
         return null;
       }
       // Re-throw unexpected errors
@@ -978,6 +986,128 @@ export const updateRecipeMetadata = mutation({
     }
 
     await ctx.db.patch(args.recipeId, updates);
+    return null;
+  },
+});
+
+/**
+ * Check if user is owner of a recipe
+ */
+async function checkOwnerPermission(
+  ctx: any,
+  recipeId: Id<'recipes'>,
+  userId: Id<'users'>,
+): Promise<void> {
+  const recipe = await ctx.db.get(recipeId);
+  if (!recipe) {
+    throw new Error('Recipe not found');
+  }
+
+  if (recipe.createdBy === userId) {
+    return;
+  }
+
+  const collaborator = await ctx.db
+    .query('recipeCollaborators')
+    .withIndex('by_recipe_user', (q: any) =>
+      q.eq('recipeId', recipeId).eq('userId', userId),
+    )
+    .unique();
+
+  if (collaborator && collaborator.role === 'owner') {
+    return;
+  }
+
+  throw new Error('You must be the owner to perform this action');
+}
+
+/**
+ * Check if the current user is the owner of a recipe
+ */
+export const isRecipeOwner = query({
+  args: {
+    recipeId: v.id('recipes'),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    try {
+      const userId = await getAuthenticatedUserId(ctx);
+      await checkOwnerPermission(ctx, args.recipeId, userId);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  },
+});
+
+/**
+ * Delete a recipe and all associated records
+ */
+export const deleteRecipe = mutation({
+  args: {
+    recipeId: v.id('recipes'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkOwnerPermission(ctx, args.recipeId, userId);
+
+    // 1. Delete all recipe versions
+    const versions = await ctx.db
+      .query('recipeVersions')
+      .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
+      .collect();
+    for (const version of versions) {
+      await ctx.db.delete(version._id);
+    }
+
+    // 2. Delete all proposals
+    // Query by recipeId using the compound index (can query by prefix fields)
+    const proposals = await ctx.db
+      .query('proposals')
+      .withIndex('by_recipe_status', (q: any) =>
+        q.eq('recipeId', args.recipeId),
+      )
+      .collect();
+    for (const proposal of proposals) {
+      await ctx.db.delete(proposal._id);
+    }
+
+    // 3. Delete all recipe threads
+    const threads = await ctx.db
+      .query('recipeThreads')
+      .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
+      .collect();
+    for (const thread of threads) {
+      await ctx.db.delete(thread._id);
+    }
+
+    // 4. Delete all recipe collaborators
+    const collaborators = await ctx.db
+      .query('recipeCollaborators')
+      .withIndex('by_recipe_user', (q: any) => q.eq('recipeId', args.recipeId))
+      .collect();
+    for (const collaborator of collaborators) {
+      await ctx.db.delete(collaborator._id);
+    }
+
+    // 5. Delete all recipe images (and schedule R2 deletion)
+    const images = await ctx.db
+      .query('recipeImages')
+      .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
+      .collect();
+    for (const image of images) {
+      // Schedule R2 file deletion
+      await ctx.scheduler.runAfter(0, internal.r2.deleteImage, {
+        r2Key: image.r2Key,
+      });
+      // Delete image record
+      await ctx.db.delete(image._id);
+    }
+
+    // 6. Finally, delete the recipe itself
+    await ctx.db.delete(args.recipeId);
+
     return null;
   },
 });

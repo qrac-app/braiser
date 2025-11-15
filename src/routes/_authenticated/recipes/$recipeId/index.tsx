@@ -14,6 +14,7 @@ import { RecipeHeader } from '~/components/recipes/recipe-header';
 import { RecipeHistory } from '~/components/recipes/recipe-history';
 import { RecipeImages } from '~/components/recipes/recipe-images';
 import { RecipePageLayout } from '~/components/recipes/recipe-page-layout';
+import { RecipeSettings } from '~/components/recipes/recipe-settings';
 import { Button } from '~/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { cn } from '~/lib/utils';
@@ -26,6 +27,7 @@ const validTabs = [
   'collaborators',
   'photos',
   'history',
+  'settings',
 ] as const;
 
 type TabValue = (typeof validTabs)[number];
@@ -78,6 +80,9 @@ function RecipeDetail() {
   const pendingProposals = useQuery(api.proposals.listProposals, {
     recipeId: recipeId as Id<'recipes'>,
     status: 'pending',
+  });
+  const isOwner = useQuery(api.recipes.isRecipeOwner, {
+    recipeId: recipeId as Id<'recipes'>,
   });
 
   // Check AI chat access with retry logic for auth race conditions
@@ -317,6 +322,9 @@ function RecipeDetail() {
                   <TabsTrigger value="collaborators">Collaborators</TabsTrigger>
                   <TabsTrigger value="photos">Photos</TabsTrigger>
                   <TabsTrigger value="history">History</TabsTrigger>
+                  {isOwner && (
+                    <TabsTrigger value="settings">Settings</TabsTrigger>
+                  )}
                 </TabsList>
 
                 {/* Tab Content - Each tab scrolls independently */}
@@ -377,6 +385,14 @@ function RecipeDetail() {
                 >
                   <RecipeHistory recipeId={recipeId as Id<'recipes'>} />
                 </TabsContent>
+                {isOwner && (
+                  <TabsContent
+                    value="settings"
+                    className="mt-0 flex-1 overflow-y-auto min-h-0 -mx-4 px-4"
+                  >
+                    <RecipeSettings recipeId={recipeId as Id<'recipes'>} />
+                  </TabsContent>
+                )}
               </Tabs>
             </div>
           </Panel>

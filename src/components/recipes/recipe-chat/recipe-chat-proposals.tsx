@@ -33,6 +33,15 @@ export function RecipeChatProposals({
   return (
     <div className="p-3 border-t space-y-2 shrink-0 bg-muted/50">
       <div className="flex flex-wrap gap-2">
+        {proposalCounts.metadata > 0 && (
+          <Badge
+            variant="secondary"
+            className="cursor-pointer hover:bg-primary/20"
+            onClick={() => onSectionClick('about')}
+          >
+            About ({proposalCounts.metadata})
+          </Badge>
+        )}
         {proposalCounts.ingredients > 0 && (
           <Badge
             variant="secondary"
@@ -49,15 +58,6 @@ export function RecipeChatProposals({
             onClick={() => onSectionClick('instructions')}
           >
             Instructions ({proposalCounts.steps})
-          </Badge>
-        )}
-        {proposalCounts.metadata > 0 && (
-          <Badge
-            variant="secondary"
-            className="cursor-pointer hover:bg-primary/20"
-            onClick={() => onSectionClick('about')}
-          >
-            About ({proposalCounts.metadata})
           </Badge>
         )}
         {proposalCounts.notes > 0 && (

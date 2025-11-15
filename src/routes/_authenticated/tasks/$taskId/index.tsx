@@ -41,17 +41,12 @@ function TaskView() {
       <main className="min-h-screen p-8">
         <div className="max-w-2xl mx-auto">
           <div className="mb-6">
-            <Link
-              to="/tasks"
-              className="text-blue-600 dark:text-blue-400 hover:underline"
-            >
+            <Link to="/tasks" className="text-primary hover:underline">
               ← Back to Tasks
             </Link>
           </div>
           <div className="text-center py-16">
-            <p className="text-lg text-gray-500 dark:text-gray-400">
-              Task not found
-            </p>
+            <p className="text-lg text-muted-foreground">Task not found</p>
           </div>
         </div>
       </main>
@@ -70,25 +65,25 @@ function TaskView() {
           </Link>
         </div>
 
-        <div className="bg-white dark:bg-gray-900 rounded-lg border-2 border-gray-300 dark:border-gray-700 p-6">
+        <div className="bg-card rounded-lg border-2 border-border p-6">
           <div className="flex items-start gap-4 mb-6">
             <input
               type="checkbox"
               checked={task.completed}
               onChange={handleToggle}
-              className="w-6 h-6 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-2 focus:ring-blue-500 cursor-pointer mt-1"
+              className="w-6 h-6 rounded border-border text-primary focus:ring-2 focus:ring-ring cursor-pointer mt-1"
             />
             <div className="flex-1">
               <h1
                 className={`text-3xl font-bold mb-2 ${
                   task.completed
-                    ? 'line-through text-gray-500 dark:text-gray-400'
-                    : 'text-gray-900 dark:text-gray-100'
+                    ? 'line-through text-muted-foreground'
+                    : 'text-foreground'
                 }`}
               >
                 {task.text}
               </h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
+              <p className="text-sm text-muted-foreground">
                 Created{' '}
                 {new Date(task._creationTime).toLocaleDateString('en-US', {
                   year: 'numeric',
@@ -101,8 +96,8 @@ function TaskView() {
               <span
                 className={`inline-block mt-2 px-3 py-1 rounded-full text-sm font-medium ${
                   task.completed
-                    ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300'
-                    : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-300'
+                    ? 'bg-green-500/10 text-green-700 dark:text-green-300'
+                    : 'bg-muted text-muted-foreground'
                 }`}
               >
                 {task.completed ? 'Completed' : 'Pending'}
@@ -110,17 +105,17 @@ function TaskView() {
             </div>
           </div>
 
-          <div className="flex gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="flex gap-3 pt-4 border-t border-border">
             <Link
               to="/tasks/$taskId/edit"
               params={{ taskId: task._id }}
-              className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white font-semibold rounded-lg transition-colors text-center focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg transition-colors text-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               Edit Task
             </Link>
             <button
               onClick={handleDelete}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600 text-white font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+              className="px-4 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               Delete
             </button>

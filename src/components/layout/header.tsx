@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { HeaderSearch } from '~/components/layout/header-search';
 import { Logo } from '~/components/layout/logo';
+import { ThemeToggle } from '~/components/layout/theme-toggle';
 import { UserMenu } from '~/components/layout/user-menu';
 
 export function Header() {
@@ -18,9 +19,10 @@ export function Header() {
         {/* Spacer */}
         <div className="flex-1 hidden sm:block" />
 
-        {/* Right side: Search and Avatar */}
+        {/* Right side: Search, Theme Toggle, and Avatar */}
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           <HeaderSearch />
+          <ThemeToggle />
           <UserMenu />
         </div>
       </div>

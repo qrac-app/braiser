@@ -72,12 +72,10 @@ function EditTask() {
       <main className="min-h-screen p-8">
         <div className="max-w-2xl mx-auto">
           <div className="text-center py-16">
-            <p className="text-lg text-gray-500 dark:text-gray-400">
-              Task not found
-            </p>
+            <p className="text-lg text-muted-foreground">Task not found</p>
             <button
               onClick={() => navigate({ to: '/tasks' })}
-              className="mt-4 px-4 py-2 text-blue-600 dark:text-blue-400 underline hover:no-underline"
+              className="mt-4 px-4 py-2 text-primary underline hover:no-underline"
             >
               Back to tasks
             </button>
@@ -110,7 +108,7 @@ function EditTask() {
               <div>
                 <label
                   htmlFor="task-text"
-                  className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
+                  className="block text-sm font-medium text-foreground mb-2"
                 >
                   Task Text
                 </label>
@@ -122,16 +120,16 @@ function EditTask() {
                   onBlur={field.handleBlur}
                   onKeyDown={handleKeyDown}
                   placeholder="What needs to be done?"
-                  className="w-full px-4 py-3 rounded-lg border-2 border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-500 dark:focus:border-blue-400 transition-colors"
+                  className="w-full px-4 py-3 rounded-lg border-2 border-border bg-card text-foreground focus:outline-none focus:border-primary transition-colors"
                   autoFocus
                 />
                 {field.state.meta.errors.length > 0 && (
-                  <p className="mt-2 text-xs text-red-500 dark:text-red-400">
+                  <p className="mt-2 text-xs text-destructive">
                     {field.state.meta.errors[0]}
                   </p>
                 )}
                 {field.state.meta.errors.length === 0 && (
-                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     Press Enter to save, Escape to cancel
                   </p>
                 )}
@@ -145,7 +143,7 @@ function EditTask() {
               disabled={
                 !form.state.values.text.trim() || form.state.isSubmitting
               }
-              className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              className="flex-1 px-6 py-3 bg-primary hover:bg-primary/90 disabled:bg-muted disabled:cursor-not-allowed text-primary-foreground font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               {form.state.isSubmitting ? 'Saving...' : 'Save'}
             </button>
@@ -153,7 +151,7 @@ function EditTask() {
               type="button"
               onClick={handleCancel}
               disabled={form.state.isSubmitting}
-              className="px-6 py-3 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:cursor-not-allowed text-gray-900 dark:text-gray-100 font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
+              className="px-6 py-3 bg-secondary hover:bg-secondary/80 disabled:bg-muted disabled:cursor-not-allowed text-secondary-foreground font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               Cancel
             </button>

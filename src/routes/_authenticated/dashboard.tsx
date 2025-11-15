@@ -21,8 +21,31 @@ import {
 } from '~/components/ui/dropdown-menu';
 import { CreateRecipeDialog } from '~/components/recipes/create-recipe-dialog';
 import { useAutumnFeatures } from '~/components/settings/settings-hooks';
+import { DashboardSkeleton } from '~/components/ui/dashboard-skeleton';
 
 export const Route = createFileRoute('/_authenticated/dashboard')({
+  loader: async ({ context }) => {
+    // Prefetch recipes data - ConvexQueryClient will handle caching via QueryClient
+    // Using the ConvexReactClient directly which is connected to QueryClient
+    await context.convexClient.query(api.recipes.listRecipes, {});
+  },
+  pendingComponent: DashboardSkeleton,
+  errorComponent: ({ error, reset }) => (
+    <Authenticated>
+      <main className="min-h-screen p-8">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col items-center justify-center py-12 space-y-4">
+            <h2 className="text-2xl font-bold">Error loading recipes</h2>
+            <p className="text-muted-foreground text-center max-w-md">
+              {error.message ||
+                'Something went wrong while loading your recipes'}
+            </p>
+            <Button onClick={reset}>Try Again</Button>
+          </div>
+        </div>
+      </main>
+    </Authenticated>
+  ),
   component: Dashboard,
 });
 
@@ -31,7 +54,7 @@ function Dashboard() {
   const [isCreating, setIsCreating] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
-  const recipes = useQuery(api.recipes.listRecipes, {});
+  const recipes = useQuery(api.recipes.listRecipes, {}) ?? [];
   const createRecipe = useAction(api.recipes.createRecipe);
   const getImageUrl = useAction(api.recipeImages.getImageUrl);
 
@@ -45,7 +68,7 @@ function Dashboard() {
 
   // Fetch primary image URLs for recipes
   useEffect(() => {
-    if (!recipes) return;
+    if (recipes.length === 0) return;
 
     const currentRunId = ++runIdRef.current;
 
@@ -154,11 +177,7 @@ function Dashboard() {
             )}
           </div>
 
-          {recipes === undefined ? (
-            <div className="text-center py-12">
-              <p className="text-muted-foreground">Loading recipes...</p>
-            </div>
-          ) : recipes.length === 0 ? (
+          {recipes.length === 0 ? (
             <Card className="text-center py-12">
               <CardContent>
                 <h3 className="text-xl font-semibold mb-2">No recipes yet</h3>

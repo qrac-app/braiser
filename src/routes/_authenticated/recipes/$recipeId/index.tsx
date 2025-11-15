@@ -17,6 +17,7 @@ import { RecipePageLayout } from '~/components/recipes/recipe-page-layout';
 import { RecipeSettings } from '~/components/recipes/recipe-settings';
 import { Button } from '~/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
+import { RecipeDetailSkeleton } from '~/components/ui/recipe-detail-skeleton';
 import { cn } from '~/lib/utils';
 
 const validTabs = [
@@ -33,6 +34,69 @@ const validTabs = [
 type TabValue = (typeof validTabs)[number];
 
 export const Route = createFileRoute('/_authenticated/recipes/$recipeId/')({
+  loader: async ({ context, params }) => {
+    const recipeId = params.recipeId as Id<'recipes'>;
+    // Prefetch all recipe data in parallel - ConvexQueryClient will handle caching
+    await Promise.all([
+      context.convexClient.query(api.recipes.getRecipe, { recipeId }),
+      context.convexClient.query(api.recipes.getCurrentVersion, { recipeId }),
+      context.convexClient.query(api.proposals.listProposals, {
+        recipeId,
+        status: 'pending',
+      }),
+      context.convexClient.query(api.recipes.isRecipeOwner, { recipeId }),
+    ]);
+  },
+  pendingComponent: RecipeDetailSkeleton,
+  errorComponent: ({ error, reset }) => {
+    const errorMessage = error.message || '';
+    const isNotFound =
+      errorMessage.includes('not found') ||
+      errorMessage.includes('does not exist');
+    const isPermissionDenied =
+      errorMessage.includes('permission') ||
+      errorMessage.includes('unauthorized');
+
+    return (
+      <Authenticated>
+        <RecipePageLayout>
+          <div className="flex-1 flex items-center justify-center px-4 pt-6">
+            <div className="text-center space-y-4 max-w-md">
+              <h2 className="text-2xl font-bold mb-2">
+                {isNotFound
+                  ? 'Recipe not found'
+                  : isPermissionDenied
+                    ? 'Access denied'
+                    : 'Error loading recipe'}
+              </h2>
+              <p className="text-muted-foreground">
+                {isNotFound
+                  ? "The recipe you're looking for doesn't exist."
+                  : isPermissionDenied
+                    ? "You don't have permission to view this recipe."
+                    : errorMessage ||
+                      'Something went wrong while loading the recipe.'}
+              </p>
+              <div className="flex gap-2 justify-center">
+                <Button onClick={reset}>Try Again</Button>
+                {isNotFound || isPermissionDenied ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      window.location.href = '/dashboard';
+                    }}
+                  >
+                    <ArrowLeftIcon className="mr-2 h-4 w-4" />
+                    Back to Dashboard
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </RecipePageLayout>
+      </Authenticated>
+    );
+  },
   component: RecipeDetail,
   validateSearch: (search: Record<string, unknown>) => {
     const tab = search.tab as string | undefined;
@@ -77,13 +141,15 @@ function RecipeDetail() {
   const currentVersion = useQuery(api.recipes.getCurrentVersion, {
     recipeId: recipeId as Id<'recipes'>,
   });
-  const pendingProposals = useQuery(api.proposals.listProposals, {
-    recipeId: recipeId as Id<'recipes'>,
-    status: 'pending',
-  });
-  const isOwner = useQuery(api.recipes.isRecipeOwner, {
-    recipeId: recipeId as Id<'recipes'>,
-  });
+  const pendingProposals =
+    useQuery(api.proposals.listProposals, {
+      recipeId: recipeId as Id<'recipes'>,
+      status: 'pending',
+    }) ?? [];
+  const isOwner =
+    useQuery(api.recipes.isRecipeOwner, {
+      recipeId: recipeId as Id<'recipes'>,
+    }) ?? false;
 
   // Check AI chat access with retry logic for auth race conditions
   useEffect(() => {
@@ -169,22 +235,18 @@ function RecipeDetail() {
   }, [checkAIChatAccess]);
 
   // Determine which tabs have pending proposals based on actual operations
-  const hasIngredientProposals =
-    pendingProposals?.some((p) =>
-      p.operations.some((op) => op.target === 'ingredient'),
-    ) ?? false;
-  const hasStepProposals =
-    pendingProposals?.some((p) =>
-      p.operations.some((op) => op.target === 'step'),
-    ) ?? false;
-  const hasNoteProposals =
-    pendingProposals?.some((p) =>
-      p.operations.some((op) => op.target === 'note'),
-    ) ?? false;
-  const hasMetadataProposals =
-    pendingProposals?.some((p) =>
-      p.operations.some((op) => op.target === 'metadata'),
-    ) ?? false;
+  const hasIngredientProposals = pendingProposals.some((p) =>
+    p.operations.some((op) => op.target === 'ingredient'),
+  );
+  const hasStepProposals = pendingProposals.some((p) =>
+    p.operations.some((op) => op.target === 'step'),
+  );
+  const hasNoteProposals = pendingProposals.some((p) =>
+    p.operations.some((op) => op.target === 'note'),
+  );
+  const hasMetadataProposals = pendingProposals.some((p) =>
+    p.operations.some((op) => op.target === 'metadata'),
+  );
 
   // Handle chat visibility changes with animation
   useEffect(() => {
@@ -209,26 +271,13 @@ function RecipeDetail() {
     }
   }, [isChatVisible, aiChatAllowed]);
 
-  if (recipe === undefined) {
-    return (
-      <Authenticated>
-        <RecipePageLayout>
-          <div className="flex-1 flex items-center justify-center px-4 pt-6">
-            <div className="text-center">
-              <p className="text-muted-foreground">Loading recipe...</p>
-            </div>
-          </div>
-        </RecipePageLayout>
-      </Authenticated>
-    );
-  }
-
+  // Recipe should be loaded by loader, but handle null case for safety
   if (recipe === null) {
     return (
       <Authenticated>
         <RecipePageLayout>
           <div className="flex-1 flex items-center justify-center px-4 pt-6">
-            <div className="text-center">
+            <div className="text-center space-y-4">
               <h2 className="text-2xl font-bold mb-2">Recipe not found</h2>
               <p className="text-muted-foreground mb-4">
                 The recipe you're looking for doesn't exist or you don't have
@@ -243,6 +292,11 @@ function RecipeDetail() {
         </RecipePageLayout>
       </Authenticated>
     );
+  }
+
+  // If recipe is still undefined (shouldn't happen with loader), show loading
+  if (recipe === undefined) {
+    return <RecipeDetailSkeleton />;
   }
 
   return (

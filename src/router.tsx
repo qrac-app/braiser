@@ -6,6 +6,7 @@ import { ConvexProvider, ConvexReactClient } from 'convex/react';
 import * as Sentry from '@sentry/tanstackstart-react';
 import { initSentry } from './lib/sentry';
 import { routeTree } from './routeTree.gen';
+import { Skeleton } from './components/ui/skeleton';
 
 // Initialize Sentry before creating the router
 initSentry();
@@ -40,6 +41,15 @@ export function getRouter() {
       context: { queryClient, convexClient: convex, convexQueryClient },
       scrollRestoration: true,
       defaultPreloadStaleTime: 0, // Let React Query handle all caching
+      defaultPendingComponent: () => (
+        <div className="min-h-screen flex items-center justify-center p-4">
+          <div className="w-full max-w-md space-y-4">
+            <Skeleton className="h-8 w-3/4 mx-auto" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6 mx-auto" />
+          </div>
+        </div>
+      ),
       defaultErrorComponent: (err) => {
         // Report error to Sentry (only if initialized)
         if (
@@ -51,11 +61,17 @@ export function getRouter() {
 
         return (
           <div className="min-h-screen flex items-center justify-center p-4">
-            <div className="text-center">
+            <div className="text-center space-y-4">
               <h1 className="text-2xl font-bold mb-2">Something went wrong</h1>
               <p className="text-muted-foreground">
                 Please try refreshing the page
               </p>
+              <button
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
+              >
+                Retry
+              </button>
               {process.env.NODE_ENV === 'development' && (
                 <pre className="mt-4 text-left text-sm bg-muted p-4 rounded overflow-auto">
                   {err.error.stack}

@@ -15,8 +15,25 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from '~/components/ai-elements/prompt-input';
+import { Skeleton } from '~/components/ui/skeleton';
 
 export const Route = createFileRoute('/_authenticated/chats/')({
+  pendingComponent: () => (
+    <main className="flex h-screen flex-col">
+      <div className="border-b p-4">
+        <div className="max-w-4xl mx-auto">
+          <Skeleton className="h-8 w-24" />
+        </div>
+      </div>
+      <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full p-4">
+        <div className="space-y-4">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-5/6" />
+          <Skeleton className="h-16 w-4/6" />
+        </div>
+      </div>
+    </main>
+  ),
   component: Chats,
 });
 

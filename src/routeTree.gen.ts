@@ -14,12 +14,9 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as UnauthenticatedIndexRouteImport } from './routes/_unauthenticated/index'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
-import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
 import { Route as AuthenticatedChatsIndexRouteImport } from './routes/_authenticated/chats/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as AuthenticatedTasksTaskIdIndexRouteImport } from './routes/_authenticated/tasks/$taskId/index'
 import { Route as AuthenticatedRecipesRecipeIdIndexRouteImport } from './routes/_authenticated/recipes/$recipeId/index'
-import { Route as AuthenticatedTasksTaskIdEditRouteImport } from './routes/_authenticated/tasks/$taskId/edit'
 
 const UnauthenticatedRouteRoute = UnauthenticatedRouteRouteImport.update({
   id: '/_unauthenticated',
@@ -44,11 +41,6 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedTasksIndexRoute = AuthenticatedTasksIndexRouteImport.update({
-  id: '/tasks/',
-  path: '/tasks/',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedChatsIndexRoute = AuthenticatedChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
@@ -59,22 +51,10 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedTasksTaskIdIndexRoute =
-  AuthenticatedTasksTaskIdIndexRouteImport.update({
-    id: '/tasks/$taskId/',
-    path: '/tasks/$taskId/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedRecipesRecipeIdIndexRoute =
   AuthenticatedRecipesRecipeIdIndexRouteImport.update({
     id: '/recipes/$recipeId/',
     path: '/recipes/$recipeId/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedTasksTaskIdEditRoute =
-  AuthenticatedTasksTaskIdEditRouteImport.update({
-    id: '/tasks/$taskId/edit',
-    path: '/tasks/$taskId/edit',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 
@@ -84,10 +64,7 @@ export interface FileRoutesByFullPath {
   '/': typeof UnauthenticatedIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
-  '/tasks': typeof AuthenticatedTasksIndexRoute
-  '/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
   '/recipes/$recipeId': typeof AuthenticatedRecipesRecipeIdIndexRoute
-  '/tasks/$taskId': typeof AuthenticatedTasksTaskIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -95,10 +72,7 @@ export interface FileRoutesByTo {
   '/': typeof UnauthenticatedIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
-  '/tasks': typeof AuthenticatedTasksIndexRoute
-  '/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
   '/recipes/$recipeId': typeof AuthenticatedRecipesRecipeIdIndexRoute
-  '/tasks/$taskId': typeof AuthenticatedTasksTaskIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -109,10 +83,7 @@ export interface FileRoutesById {
   '/_unauthenticated/': typeof UnauthenticatedIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/_authenticated/chats/': typeof AuthenticatedChatsIndexRoute
-  '/_authenticated/tasks/': typeof AuthenticatedTasksIndexRoute
-  '/_authenticated/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
   '/_authenticated/recipes/$recipeId/': typeof AuthenticatedRecipesRecipeIdIndexRoute
-  '/_authenticated/tasks/$taskId/': typeof AuthenticatedTasksTaskIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -122,10 +93,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/auth/$'
     | '/chats'
-    | '/tasks'
-    | '/tasks/$taskId/edit'
     | '/recipes/$recipeId'
-    | '/tasks/$taskId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/dashboard'
@@ -133,10 +101,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/auth/$'
     | '/chats'
-    | '/tasks'
-    | '/tasks/$taskId/edit'
     | '/recipes/$recipeId'
-    | '/tasks/$taskId'
   id:
     | '__root__'
     | '/_authenticated'
@@ -146,10 +111,7 @@ export interface FileRouteTypes {
     | '/_unauthenticated/'
     | '/api/auth/$'
     | '/_authenticated/chats/'
-    | '/_authenticated/tasks/'
-    | '/_authenticated/tasks/$taskId/edit'
     | '/_authenticated/recipes/$recipeId/'
-    | '/_authenticated/tasks/$taskId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -195,13 +157,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/tasks/': {
-      id: '/_authenticated/tasks/'
-      path: '/tasks'
-      fullPath: '/tasks'
-      preLoaderRoute: typeof AuthenticatedTasksIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/chats/': {
       id: '/_authenticated/chats/'
       path: '/chats'
@@ -216,25 +171,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/tasks/$taskId/': {
-      id: '/_authenticated/tasks/$taskId/'
-      path: '/tasks/$taskId'
-      fullPath: '/tasks/$taskId'
-      preLoaderRoute: typeof AuthenticatedTasksTaskIdIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/recipes/$recipeId/': {
       id: '/_authenticated/recipes/$recipeId/'
       path: '/recipes/$recipeId'
       fullPath: '/recipes/$recipeId'
       preLoaderRoute: typeof AuthenticatedRecipesRecipeIdIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/tasks/$taskId/edit': {
-      id: '/_authenticated/tasks/$taskId/edit'
-      path: '/tasks/$taskId/edit'
-      fullPath: '/tasks/$taskId/edit'
-      preLoaderRoute: typeof AuthenticatedTasksTaskIdEditRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
   }
@@ -244,21 +185,15 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedChatsIndexRoute: typeof AuthenticatedChatsIndexRoute
-  AuthenticatedTasksIndexRoute: typeof AuthenticatedTasksIndexRoute
-  AuthenticatedTasksTaskIdEditRoute: typeof AuthenticatedTasksTaskIdEditRoute
   AuthenticatedRecipesRecipeIdIndexRoute: typeof AuthenticatedRecipesRecipeIdIndexRoute
-  AuthenticatedTasksTaskIdIndexRoute: typeof AuthenticatedTasksTaskIdIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedChatsIndexRoute: AuthenticatedChatsIndexRoute,
-  AuthenticatedTasksIndexRoute: AuthenticatedTasksIndexRoute,
-  AuthenticatedTasksTaskIdEditRoute: AuthenticatedTasksTaskIdEditRoute,
   AuthenticatedRecipesRecipeIdIndexRoute:
     AuthenticatedRecipesRecipeIdIndexRoute,
-  AuthenticatedTasksTaskIdIndexRoute: AuthenticatedTasksTaskIdIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

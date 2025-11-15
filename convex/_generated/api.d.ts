@@ -30,7 +30,6 @@ import type * as recipeAgent from "../recipeAgent.js";
 import type * as recipeImages from "../recipeImages.js";
 import type * as recipeThreads from "../recipeThreads.js";
 import type * as recipes from "../recipes.js";
-import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
 import type * as versionHelpers from "../versionHelpers.js";
 
@@ -71,7 +70,6 @@ declare const fullApi: ApiFromModules<{
   recipeImages: typeof recipeImages;
   recipeThreads: typeof recipeThreads;
   recipes: typeof recipes;
-  tasks: typeof tasks;
   users: typeof users;
   versionHelpers: typeof versionHelpers;
 }>;

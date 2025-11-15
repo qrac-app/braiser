@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Unauthenticated, useConvexAuth } from 'convex/react';
 import { useState } from 'react';
+import { useForm } from '@tanstack/react-form';
 import { authClient } from '~/lib/auth-client';
 import { getAuthErrorMessage } from '~/lib/error-utils';
 import { Button } from '~/components/ui/button';
@@ -24,52 +25,50 @@ function Home() {
   const navigate = useNavigate();
   const { isLoading } = useConvexAuth();
   const [isSignUp, setIsSignUp] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setIsSubmitting(true);
+  const form = useForm({
+    defaultValues: {
+      email: '',
+      password: '',
+      name: '',
+    },
+    onSubmit: async ({ value }) => {
+      setError(null);
 
-    try {
-      let result;
-      if (isSignUp) {
-        result = await authClient.signUp.email({
-          email,
-          password,
-          name,
-        });
-      } else {
-        result = await authClient.signIn.email({
-          email,
-          password,
-        });
+      try {
+        let result;
+        if (isSignUp) {
+          result = await authClient.signUp.email({
+            email: value.email,
+            password: value.password,
+            name: value.name,
+          });
+        } else {
+          result = await authClient.signIn.email({
+            email: value.email,
+            password: value.password,
+          });
+        }
+
+        // Check if the result contains an error (Better Auth may return errors in result object)
+        // Better Auth can return errors in various formats: { error: ... } or throw errors
+        const resultObj = result as
+          | { error?: unknown; data?: unknown }
+          | null
+          | undefined;
+        if (resultObj && 'error' in resultObj && resultObj.error) {
+          setError(getAuthErrorMessage(resultObj.error));
+          return;
+        }
+
+        // Only redirect if authentication was successful (no error in result)
+        navigate({ to: '/dashboard' });
+      } catch (err: unknown) {
+        setError(getAuthErrorMessage(err));
       }
-
-      // Check if the result contains an error (Better Auth may return errors in result object)
-      // Better Auth can return errors in various formats: { error: ... } or throw errors
-      const resultObj = result as
-        | { error?: unknown; data?: unknown }
-        | null
-        | undefined;
-      if (resultObj && 'error' in resultObj && resultObj.error) {
-        setError(getAuthErrorMessage(resultObj.error));
-        setIsSubmitting(false);
-        return;
-      }
-
-      // Only redirect if authentication was successful (no error in result)
-      navigate({ to: '/dashboard' });
-    } catch (err: unknown) {
-      setError(getAuthErrorMessage(err));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+    },
+  });
 
   if (isLoading) {
     return (
@@ -102,42 +101,101 @@ function Home() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  form.handleSubmit();
+                }}
+                className="space-y-4"
+              >
                 {isSignUp && (
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Name</Label>
-                    <Input
-                      id="name"
-                      type="text"
-                      placeholder="John Doe"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required={isSignUp}
-                    />
-                  </div>
+                  <form.Field
+                    name="name"
+                    validators={{
+                      onChange: ({ value }) =>
+                        !value.trim() ? 'Name is required' : undefined,
+                    }}
+                  >
+                    {(field) => (
+                      <div className="space-y-2">
+                        <Label htmlFor={field.name}>Name</Label>
+                        <Input
+                          id={field.name}
+                          type="text"
+                          placeholder="John Doe"
+                          value={field.state.value}
+                          onChange={(e) => field.handleChange(e.target.value)}
+                          onBlur={field.handleBlur}
+                          required={isSignUp}
+                        />
+                        {field.state.meta.errors.length > 0 && (
+                          <p className="text-sm text-destructive">
+                            {field.state.meta.errors[0]}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </form.Field>
                 )}
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </div>
+                <form.Field
+                  name="email"
+                  validators={{
+                    onChange: ({ value }) =>
+                      !value.trim()
+                        ? 'Email is required'
+                        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+                          ? 'Please enter a valid email address'
+                          : undefined,
+                  }}
+                >
+                  {(field) => (
+                    <div className="space-y-2">
+                      <Label htmlFor={field.name}>Email</Label>
+                      <Input
+                        id={field.name}
+                        type="email"
+                        placeholder="you@example.com"
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        required
+                      />
+                      {field.state.meta.errors.length > 0 && (
+                        <p className="text-sm text-destructive">
+                          {field.state.meta.errors[0]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </form.Field>
+                <form.Field
+                  name="password"
+                  validators={{
+                    onChange: ({ value }) =>
+                      !value.trim() ? 'Password is required' : undefined,
+                  }}
+                >
+                  {(field) => (
+                    <div className="space-y-2">
+                      <Label htmlFor={field.name}>Password</Label>
+                      <Input
+                        id={field.name}
+                        type="password"
+                        placeholder="••••••••"
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        required
+                      />
+                      {field.state.meta.errors.length > 0 && (
+                        <p className="text-sm text-destructive">
+                          {field.state.meta.errors[0]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </form.Field>
                 {error && (
                   <Alert variant="destructive">
                     <AlertDescription>{error}</AlertDescription>
@@ -146,9 +204,9 @@ function Home() {
                 <Button
                   type="submit"
                   className="w-full"
-                  disabled={isSubmitting}
+                  disabled={form.state.isSubmitting}
                 >
-                  {isSubmitting
+                  {form.state.isSubmitting
                     ? 'Please wait...'
                     : isSignUp
                       ? 'Sign up'
@@ -161,6 +219,7 @@ function Home() {
                   onClick={() => {
                     setIsSignUp(!isSignUp);
                     setError(null);
+                    form.reset();
                   }}
                   className="text-primary hover:underline"
                 >

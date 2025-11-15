@@ -4,6 +4,7 @@ import tsConfigPaths from 'vite-tsconfig-paths';
 import tailwindcss from '@tailwindcss/vite';
 import viteReact from '@vitejs/plugin-react';
 import { wrapVinxiConfigWithSentry } from '@sentry/tanstackstart-react';
+import netlify from '@netlify/vite-plugin-tanstack-start';
 
 const config = defineConfig({
   server: {
@@ -20,6 +21,7 @@ const config = defineConfig({
       projects: ['./tsconfig.json'],
     }),
     tanstackStart(),
+    netlify(),
     viteReact(),
   ],
 });

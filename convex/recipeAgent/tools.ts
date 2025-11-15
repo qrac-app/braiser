@@ -36,7 +36,7 @@ RETURNS:
   handler: async (ctx, args: { recipeId: string }): Promise<any> => {
     // Get both recipe metadata and current version
     const [recipe, version]: [any, any] = await Promise.all([
-      // @ts-ignore - TypeScript limitation with deep Convex generic types
+      // @ts-ignore - Type instantiation depth limitation in TypeScript
       ctx.runQuery(api.recipes.getRecipe, {
         recipeId: args.recipeId as Id<'recipes'>,
       }),
@@ -252,7 +252,7 @@ EXAMPLES:
 
     // Call the mutation to create the proposal
     const proposalId: any = await ctx.runMutation(
-      // @ts-ignore - TypeScript limitation with deep Convex generic types
+      // @ts-ignore - Type instantiation depth limitation in TypeScript
       internal.proposals.createProposalForAgent,
       {
         recipeId: args.recipeId as Id<'recipes'>,
@@ -305,14 +305,10 @@ EXAMPLES:
   }) as any,
   handler: async (ctx, args: { recipeId: string; title: string }) => {
     // Call the mutation to update the recipe title
-    await ctx.runMutation(
-      // @ts-ignore - TypeScript limitation with deep Convex generic types
-      api.recipes.updateRecipeMetadata,
-      {
-        recipeId: args.recipeId as Id<'recipes'>,
-        title: args.title,
-      },
-    );
+    await ctx.runMutation(api.recipes.updateRecipeMetadata, {
+      recipeId: args.recipeId as Id<'recipes'>,
+      title: args.title,
+    });
 
     return { success: true, newTitle: args.title };
   },
@@ -504,7 +500,6 @@ Generate a complete, standard recipe for this dish. The description is REQUIRED 
 
     // Create proposal
     const proposalId: any = await ctx.runMutation(
-      // @ts-ignore - TypeScript limitation with deep Convex generic types
       internal.proposals.createProposalForAgent,
       {
         recipeId: args.recipeId as Id<'recipes'>,
@@ -517,16 +512,12 @@ Generate a complete, standard recipe for this dish. The description is REQUIRED 
     );
 
     // Update title, description, and recipe-level metadata atomically
-    await ctx.runMutation(
-      // @ts-ignore - TypeScript limitation with deep Convex generic types
-      api.recipes.updateRecipeMetadata,
-      {
-        recipeId: args.recipeId as Id<'recipes'>,
-        title: plan.title,
-        description: plan.description, // Guaranteed to exist and be non-empty
-        metadata: plan.recipeMetadata,
-      },
-    );
+    await ctx.runMutation(api.recipes.updateRecipeMetadata, {
+      recipeId: args.recipeId as Id<'recipes'>,
+      title: plan.title,
+      description: plan.description, // Guaranteed to exist and be non-empty
+      metadata: plan.recipeMetadata,
+    });
 
     return {
       success: true,
@@ -691,11 +682,9 @@ Extract all recipe information and structure it according to the schema. If the 
 
       // Step 4: Check current recipe state (we always create proposals, regardless of whether recipe is empty)
       await Promise.all([
-        // @ts-ignore - TypeScript limitation with deep Convex generic types
         ctx.runQuery(api.recipes.getRecipe, {
           recipeId: args.recipeId as Id<'recipes'>,
         }),
-        // @ts-ignore - TypeScript limitation with deep Convex generic types
         ctx.runQuery(api.recipes.getCurrentVersion, {
           recipeId: args.recipeId as Id<'recipes'>,
         }),
@@ -749,7 +738,6 @@ Extract all recipe information and structure it according to the schema. If the 
 
       // Step 6: Create proposal
       const proposalId: any = await ctx.runMutation(
-        // @ts-ignore - TypeScript limitation with deep Convex generic types
         internal.proposals.createProposalForAgent,
         {
           recipeId: args.recipeId as Id<'recipes'>,
@@ -762,17 +750,13 @@ Extract all recipe information and structure it according to the schema. If the 
       );
 
       // Step 7: Update title, description, and recipe-level metadata atomically
-      await ctx.runMutation(
-        // @ts-ignore - TypeScript limitation with deep Convex generic types
-        api.recipes.updateRecipeMetadata,
-        {
-          recipeId: args.recipeId as Id<'recipes'>,
-          title: extractedRecipe.title,
-          description: extractedRecipe.description,
-          metadata: extractedRecipe.recipeMetadata,
-          sourceUrl: args.url,
-        },
-      );
+      await ctx.runMutation(api.recipes.updateRecipeMetadata, {
+        recipeId: args.recipeId as Id<'recipes'>,
+        title: extractedRecipe.title,
+        description: extractedRecipe.description,
+        metadata: extractedRecipe.recipeMetadata,
+        sourceUrl: args.url,
+      });
 
       return {
         success: true,

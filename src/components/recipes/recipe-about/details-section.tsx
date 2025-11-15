@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useForm } from '@tanstack/react-form';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { EditIcon } from 'lucide-react';
@@ -61,64 +62,69 @@ export function DetailsSection({
   metadataDiffMap,
 }: DetailsSectionProps) {
   const [isEditingMetadata, setIsEditingMetadata] = useState(false);
-  const [isSavingMetadata, setIsSavingMetadata] = useState(false);
-  const [servings, setServings] = useState<number | undefined>(undefined);
-  const [prepTime, setPrepTime] = useState<number | undefined>(undefined);
-  const [cookTime, setCookTime] = useState<number | undefined>(undefined);
   const updateRecipeVersionMetadata = useMutation(
     api.recipes.updateRecipeVersionMetadata,
   );
 
+  const defaultValues = useMemo(
+    () => ({
+      servings: currentVersion?.metadata?.servings ?? undefined,
+      prepTime: currentVersion?.metadata?.prepTime ?? undefined,
+      cookTime: currentVersion?.metadata?.cookTime ?? undefined,
+    }),
+    [currentVersion?.metadata],
+  );
+
+  const form = useForm({
+    defaultValues,
+    onSubmit: async ({ value }) => {
+      if (!currentVersion) {
+        console.error('Cannot save metadata: no current version');
+        toast.warning('Cannot save metadata', {
+          description:
+            "This recipe doesn't have a version yet. Add ingredients or steps first.",
+        });
+        return;
+      }
+
+      try {
+        await updateRecipeVersionMetadata({
+          recipeId,
+          metadata: {
+            servings: value.servings,
+            prepTime: value.prepTime,
+            cookTime: value.cookTime,
+          },
+        });
+        setIsEditingMetadata(false);
+      } catch (error) {
+        console.error('Failed to save metadata:', error);
+        toast.error('Failed to save metadata', {
+          description: getErrorMessage(
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+        });
+      }
+    },
+  });
+
   // Sync metadata values when currentVersion changes
   useEffect(() => {
     if (!isEditingMetadata) {
-      setServings(currentVersion?.metadata?.servings);
-      setPrepTime(currentVersion?.metadata?.prepTime);
-      setCookTime(currentVersion?.metadata?.cookTime);
+      form.setFieldValue('servings', currentVersion?.metadata?.servings);
+      form.setFieldValue('prepTime', currentVersion?.metadata?.prepTime);
+      form.setFieldValue('cookTime', currentVersion?.metadata?.cookTime);
     }
-  }, [currentVersion?.metadata, isEditingMetadata]);
+  }, [currentVersion?.metadata, isEditingMetadata, form]);
 
   const hasMetadataProposals = metadataDiffMap.size > 0;
   const currentMetadata = proposedState?.currentState.metadata;
   const proposedMetadata = proposedState?.proposedState.metadata;
 
-  const handleMetadataSave = async () => {
-    if (!currentVersion) {
-      console.error('Cannot save metadata: no current version');
-      toast.warning('Cannot save metadata', {
-        description:
-          "This recipe doesn't have a version yet. Add ingredients or steps first.",
-      });
-      return;
-    }
-
-    setIsSavingMetadata(true);
-    try {
-      await updateRecipeVersionMetadata({
-        recipeId,
-        metadata: {
-          servings: servings,
-          prepTime: prepTime,
-          cookTime: cookTime,
-        },
-      });
-      setIsEditingMetadata(false);
-    } catch (error) {
-      console.error('Failed to save metadata:', error);
-      toast.error('Failed to save metadata', {
-        description: getErrorMessage(
-          error instanceof Error ? error : new Error(String(error)),
-        ),
-      });
-    } finally {
-      setIsSavingMetadata(false);
-    }
-  };
-
   const handleMetadataCancel = () => {
-    setServings(currentVersion?.metadata?.servings);
-    setPrepTime(currentVersion?.metadata?.prepTime);
-    setCookTime(currentVersion?.metadata?.cookTime);
+    form.setFieldValue('servings', currentVersion?.metadata?.servings);
+    form.setFieldValue('prepTime', currentVersion?.metadata?.prepTime);
+    form.setFieldValue('cookTime', currentVersion?.metadata?.cookTime);
     setIsEditingMetadata(false);
   };
 
@@ -138,7 +144,13 @@ export function DetailsSection({
         )}
       </div>
       {isEditingMetadata ? (
-        <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            form.handleSubmit();
+          }}
+          className="space-y-4"
+        >
           {!currentVersion && (
             <div className="rounded-md bg-yellow-50 dark:bg-yellow-950/30 border border-yellow-200 dark:border-yellow-800 p-3 text-sm text-yellow-800 dark:text-yellow-200">
               <p>
@@ -148,73 +160,95 @@ export function DetailsSection({
             </div>
           )}
           <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="servings">Servings</Label>
-              <Input
-                id="servings"
-                type="number"
-                min="1"
-                value={servings || ''}
-                onChange={(e) =>
-                  setServings(
-                    e.target.value ? parseInt(e.target.value) : undefined,
-                  )
-                }
-                placeholder="4"
-                disabled={isSavingMetadata || !currentVersion}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="prepTime">Prep Time (min)</Label>
-              <Input
-                id="prepTime"
-                type="number"
-                min="0"
-                value={prepTime || ''}
-                onChange={(e) =>
-                  setPrepTime(
-                    e.target.value ? parseInt(e.target.value) : undefined,
-                  )
-                }
-                placeholder="15"
-                disabled={isSavingMetadata || !currentVersion}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="cookTime">Cook Time (min)</Label>
-              <Input
-                id="cookTime"
-                type="number"
-                min="0"
-                value={cookTime || ''}
-                onChange={(e) =>
-                  setCookTime(
-                    e.target.value ? parseInt(e.target.value) : undefined,
-                  )
-                }
-                placeholder="30"
-                disabled={isSavingMetadata || !currentVersion}
-              />
-            </div>
+            <form.Field name="servings">
+              {(field) => (
+                <div className="space-y-2">
+                  <Label htmlFor={field.name}>Servings</Label>
+                  <Input
+                    id={field.name}
+                    type="number"
+                    min="1"
+                    value={field.state.value ?? ''}
+                    onChange={(e) =>
+                      field.handleChange(
+                        e.target.value === ''
+                          ? undefined
+                          : parseInt(e.target.value, 10),
+                      )
+                    }
+                    onBlur={field.handleBlur}
+                    placeholder="4"
+                    disabled={form.state.isSubmitting || !currentVersion}
+                  />
+                </div>
+              )}
+            </form.Field>
+            <form.Field name="prepTime">
+              {(field) => (
+                <div className="space-y-2">
+                  <Label htmlFor={field.name}>Prep Time (min)</Label>
+                  <Input
+                    id={field.name}
+                    type="number"
+                    min="0"
+                    value={field.state.value ?? ''}
+                    onChange={(e) =>
+                      field.handleChange(
+                        e.target.value === ''
+                          ? undefined
+                          : parseInt(e.target.value, 10),
+                      )
+                    }
+                    onBlur={field.handleBlur}
+                    placeholder="15"
+                    disabled={form.state.isSubmitting || !currentVersion}
+                  />
+                </div>
+              )}
+            </form.Field>
+            <form.Field name="cookTime">
+              {(field) => (
+                <div className="space-y-2">
+                  <Label htmlFor={field.name}>Cook Time (min)</Label>
+                  <Input
+                    id={field.name}
+                    type="number"
+                    min="0"
+                    value={field.state.value ?? ''}
+                    onChange={(e) =>
+                      field.handleChange(
+                        e.target.value === ''
+                          ? undefined
+                          : parseInt(e.target.value, 10),
+                      )
+                    }
+                    onBlur={field.handleBlur}
+                    placeholder="30"
+                    disabled={form.state.isSubmitting || !currentVersion}
+                  />
+                </div>
+              )}
+            </form.Field>
           </div>
           <div className="flex justify-end gap-2">
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={handleMetadataCancel}
-              disabled={isSavingMetadata}
+              disabled={form.state.isSubmitting}
             >
               Cancel
             </Button>
             <Button
+              type="submit"
               size="sm"
-              onClick={handleMetadataSave}
-              disabled={isSavingMetadata || !currentVersion}
+              disabled={form.state.isSubmitting || !currentVersion}
             >
-              {isSavingMetadata ? 'Saving...' : 'Save'}
+              {form.state.isSubmitting ? 'Saving...' : 'Save'}
             </Button>
           </div>
-        </div>
+        </form>
       ) : (
         <div>
           {currentVersion || hasMetadataProposals ? (

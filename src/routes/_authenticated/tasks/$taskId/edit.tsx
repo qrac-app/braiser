@@ -1,8 +1,9 @@
 import { convexQuery } from '@convex-dev/react-query';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useForm } from '@tanstack/react-form';
 import { useMutation } from 'convex/react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { api } from '../../../../../convex/_generated/api';
 import type { Id } from '../../../../../convex/_generated/dataModel';
 
@@ -27,28 +28,27 @@ function EditTask() {
   );
   const updateTask = useMutation(api.tasks.updateTask);
 
-  const [text, setText] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const form = useForm({
+    defaultValues: {
+      text: task?.text || '',
+    },
+    onSubmit: async ({ value }) => {
+      if (!value.text.trim() || !task) return;
+
+      try {
+        await updateTask({ id: task._id, text: value.text.trim() });
+        navigate({ to: '/tasks/$taskId', params: { taskId: task._id } });
+      } catch (error) {
+        console.error('Failed to update task:', error);
+      }
+    },
+  });
 
   useEffect(() => {
-    if (task) {
-      setText(task.text);
+    if (task?.text !== undefined) {
+      form.setFieldValue('text', task.text);
     }
-  }, [task]);
-
-  const handleSave = async () => {
-    if (!text.trim() || !task) return;
-
-    setIsSaving(true);
-    try {
-      await updateTask({ id: task._id, text: text.trim() });
-      navigate({ to: '/tasks/$taskId', params: { taskId: task._id } });
-    } catch (error) {
-      console.error('Failed to update task:', error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  }, [task, form]);
 
   const handleCancel = () => {
     if (task) {
@@ -60,7 +60,8 @@ function EditTask() {
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      void handleSave();
+      e.preventDefault();
+      form.handleSubmit();
     } else if (e.key === 'Escape') {
       handleCancel();
     }
@@ -91,46 +92,73 @@ function EditTask() {
       <div className="max-w-2xl mx-auto">
         <h1 className="text-4xl font-bold text-center mb-8">Edit Task</h1>
 
-        <div className="flex flex-col gap-4">
-          <div>
-            <label
-              htmlFor="task-text"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-            >
-              Task Text
-            </label>
-            <input
-              id="task-text"
-              type="text"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="What needs to be done?"
-              className="w-full px-4 py-3 rounded-lg border-2 border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-500 dark:focus:border-blue-400 transition-colors"
-              autoFocus
-            />
-            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-              Press Enter to save, Escape to cancel
-            </p>
-          </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            form.handleSubmit();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <form.Field
+            name="text"
+            validators={{
+              onChange: ({ value }) =>
+                !value.trim() ? 'Task text is required' : undefined,
+            }}
+          >
+            {(field) => (
+              <div>
+                <label
+                  htmlFor="task-text"
+                  className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
+                >
+                  Task Text
+                </label>
+                <input
+                  id="task-text"
+                  type="text"
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  onKeyDown={handleKeyDown}
+                  placeholder="What needs to be done?"
+                  className="w-full px-4 py-3 rounded-lg border-2 border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:border-blue-500 dark:focus:border-blue-400 transition-colors"
+                  autoFocus
+                />
+                {field.state.meta.errors.length > 0 && (
+                  <p className="mt-2 text-xs text-red-500 dark:text-red-400">
+                    {field.state.meta.errors[0]}
+                  </p>
+                )}
+                {field.state.meta.errors.length === 0 && (
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    Press Enter to save, Escape to cancel
+                  </p>
+                )}
+              </div>
+            )}
+          </form.Field>
 
           <div className="flex gap-3">
             <button
-              onClick={handleSave}
-              disabled={!text.trim() || isSaving}
+              type="submit"
+              disabled={
+                !form.state.values.text.trim() || form.state.isSubmitting
+              }
               className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             >
-              {isSaving ? 'Saving...' : 'Save'}
+              {form.state.isSubmitting ? 'Saving...' : 'Save'}
             </button>
             <button
+              type="button"
               onClick={handleCancel}
-              disabled={isSaving}
+              disabled={form.state.isSubmitting}
               className="px-6 py-3 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 disabled:bg-gray-400 dark:disabled:bg-gray-600 disabled:cursor-not-allowed text-gray-900 dark:text-gray-100 font-semibold rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
             >
               Cancel
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </main>
   );

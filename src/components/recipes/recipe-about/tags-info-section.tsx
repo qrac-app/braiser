@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useForm } from '@tanstack/react-form';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { EditIcon, PlusIcon } from 'lucide-react';
@@ -19,80 +20,87 @@ interface TagsInfoSectionProps {
 
 export function TagsInfoSection({ recipe, recipeId }: TagsInfoSectionProps) {
   const [isEditingTagsInfo, setIsEditingTagsInfo] = useState(false);
-  const [isSavingTagsInfo, setIsSavingTagsInfo] = useState(false);
-  const [tags, setTags] = useState<Array<string>>([]);
-  const [cuisine, setCuisine] = useState('');
-  const [difficulty, setDifficulty] = useState('');
-  const [tagInput, setTagInput] = useState('');
   const updateRecipeMetadata = useMutation(
     api.recipes.updateRecipeMetadata,
   ) as any;
 
+  const form = useForm({
+    defaultValues: {
+      tags: recipe.metadata?.tags || [],
+      cuisine: recipe.metadata?.cuisine || '',
+      difficulty: recipe.metadata?.difficulty || '',
+      tagInput: '',
+    },
+    onSubmit: async ({ value }) => {
+      const currentTags = recipe.metadata?.tags || [];
+      const currentCuisine = recipe.metadata?.cuisine || '';
+      const currentDifficulty = recipe.metadata?.difficulty || '';
+
+      // Check if anything changed
+      const tagsChanged =
+        JSON.stringify([...value.tags].sort()) !==
+        JSON.stringify([...currentTags].sort());
+      const cuisineChanged = value.cuisine.trim() !== currentCuisine;
+      const difficultyChanged = value.difficulty.trim() !== currentDifficulty;
+
+      if (!tagsChanged && !cuisineChanged && !difficultyChanged) {
+        setIsEditingTagsInfo(false);
+        return;
+      }
+
+      try {
+        await updateRecipeMetadata({
+          recipeId,
+          metadata: {
+            tags: value.tags.length > 0 ? value.tags : undefined,
+            cuisine: value.cuisine.trim() || undefined,
+            difficulty: value.difficulty.trim() || undefined,
+          },
+        });
+        setIsEditingTagsInfo(false);
+      } catch (error) {
+        console.error('Failed to update tags & info:', error);
+        toast.error('Failed to update tags & info', {
+          description: getErrorMessage(
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+        });
+      }
+    },
+  });
+
   // Sync tags, cuisine, and difficulty from recipe.metadata when not editing
   useEffect(() => {
     if (!isEditingTagsInfo) {
-      setTags(recipe.metadata?.tags || []);
-      setCuisine(recipe.metadata?.cuisine || '');
-      setDifficulty(recipe.metadata?.difficulty || '');
+      form.setFieldValue('tags', recipe.metadata?.tags || []);
+      form.setFieldValue('cuisine', recipe.metadata?.cuisine || '');
+      form.setFieldValue('difficulty', recipe.metadata?.difficulty || '');
+      form.setFieldValue('tagInput', '');
     }
-  }, [recipe.metadata, isEditingTagsInfo]);
+  }, [recipe.metadata, isEditingTagsInfo, form]);
 
   const handleAddTag = () => {
+    const tagInput = form.getFieldValue('tagInput');
+    const tags = form.getFieldValue('tags');
     if (tagInput.trim() && !tags.includes(tagInput.trim())) {
-      setTags([...tags, tagInput.trim()]);
-      setTagInput('');
+      form.setFieldValue('tags', [...tags, tagInput.trim()]);
+      form.setFieldValue('tagInput', '');
     }
   };
 
   const handleRemoveTag = (tag: string) => {
-    setTags(tags.filter((t) => t !== tag));
-  };
-
-  const handleTagsInfoSave = async () => {
-    const currentTags = recipe.metadata?.tags || [];
-    const currentCuisine = recipe.metadata?.cuisine || '';
-    const currentDifficulty = recipe.metadata?.difficulty || '';
-
-    // Check if anything changed
-    const tagsChanged =
-      JSON.stringify([...tags].sort()) !==
-      JSON.stringify([...currentTags].sort());
-    const cuisineChanged = cuisine.trim() !== currentCuisine;
-    const difficultyChanged = difficulty.trim() !== currentDifficulty;
-
-    if (!tagsChanged && !cuisineChanged && !difficultyChanged) {
-      setIsEditingTagsInfo(false);
-      return;
-    }
-
-    setIsSavingTagsInfo(true);
-    try {
-      await updateRecipeMetadata({
-        recipeId,
-        metadata: {
-          tags: tags.length > 0 ? tags : undefined,
-          cuisine: cuisine.trim() || undefined,
-          difficulty: difficulty.trim() || undefined,
-        },
-      });
-      setIsEditingTagsInfo(false);
-    } catch (error) {
-      console.error('Failed to update tags & info:', error);
-      toast.error('Failed to update tags & info', {
-        description: getErrorMessage(
-          error instanceof Error ? error : new Error(String(error)),
-        ),
-      });
-    } finally {
-      setIsSavingTagsInfo(false);
-    }
+    const tags = form.getFieldValue('tags');
+    form.setFieldValue(
+      'tags',
+      tags.filter((t) => t !== tag),
+    );
   };
 
   const handleTagsInfoCancel = () => {
-    setTags(recipe.metadata?.tags || []);
-    setCuisine(recipe.metadata?.cuisine || '');
-    setDifficulty(recipe.metadata?.difficulty || '');
-    setTagInput('');
+    form.setFieldValue('tags', recipe.metadata?.tags || []);
+    form.setFieldValue('cuisine', recipe.metadata?.cuisine || '');
+    form.setFieldValue('difficulty', recipe.metadata?.difficulty || '');
+    form.setFieldValue('tagInput', '');
     setIsEditingTagsInfo(false);
   };
 
@@ -112,98 +120,122 @@ export function TagsInfoSection({ recipe, recipeId }: TagsInfoSectionProps) {
         )}
       </div>
       {isEditingTagsInfo ? (
-        <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            form.handleSubmit();
+          }}
+          className="space-y-4"
+        >
           {/* Tags */}
           <div className="space-y-2">
-            <Label htmlFor="tags">Tags</Label>
-            <div className="flex gap-2">
-              <Input
-                id="tags"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddTag();
-                  }
-                }}
-                placeholder="Add a tag and press Enter"
-                disabled={isSavingTagsInfo}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleAddTag}
-                disabled={isSavingTagsInfo}
-              >
-                <PlusIcon className="h-4 w-4" />
-              </Button>
-            </div>
-            {tags.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-2 py-1 bg-muted rounded-md text-sm"
+            <Label htmlFor="tagInput">Tags</Label>
+            <form.Field name="tagInput">
+              {(field) => (
+                <div className="flex gap-2">
+                  <Input
+                    id={field.name}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={field.handleBlur}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddTag();
+                      }
+                    }}
+                    placeholder="Add a tag and press Enter"
+                    disabled={form.state.isSubmitting}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddTag}
+                    disabled={form.state.isSubmitting}
                   >
-                    {tag}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveTag(tag)}
-                      className="hover:text-destructive"
-                      disabled={isSavingTagsInfo}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
+                    <PlusIcon className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+            </form.Field>
+            <form.Field name="tags">
+              {(field) => (
+                <>
+                  {field.state.value.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {field.state.value.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-muted rounded-md text-sm"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag(tag)}
+                            className="hover:text-destructive"
+                            disabled={form.state.isSubmitting}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </form.Field>
           </div>
 
           {/* Cuisine and Difficulty */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="cuisine">Cuisine</Label>
-              <Input
-                id="cuisine"
-                value={cuisine}
-                onChange={(e) => setCuisine(e.target.value)}
-                placeholder="e.g., Italian, Mexican"
-                disabled={isSavingTagsInfo}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="difficulty">Difficulty</Label>
-              <Input
-                id="difficulty"
-                value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value)}
-                placeholder="e.g., Easy, Medium, Hard"
-                disabled={isSavingTagsInfo}
-              />
-            </div>
+            <form.Field name="cuisine">
+              {(field) => (
+                <div className="space-y-2">
+                  <Label htmlFor={field.name}>Cuisine</Label>
+                  <Input
+                    id={field.name}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={field.handleBlur}
+                    placeholder="e.g., Italian, Mexican"
+                    disabled={form.state.isSubmitting}
+                  />
+                </div>
+              )}
+            </form.Field>
+            <form.Field name="difficulty">
+              {(field) => (
+                <div className="space-y-2">
+                  <Label htmlFor={field.name}>Difficulty</Label>
+                  <Input
+                    id={field.name}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={field.handleBlur}
+                    placeholder="e.g., Easy, Medium, Hard"
+                    disabled={form.state.isSubmitting}
+                  />
+                </div>
+              )}
+            </form.Field>
           </div>
 
           {/* Save/Cancel buttons */}
           <div className="flex justify-end gap-2">
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={handleTagsInfoCancel}
-              disabled={isSavingTagsInfo}
+              disabled={form.state.isSubmitting}
             >
               Cancel
             </Button>
-            <Button
-              size="sm"
-              onClick={handleTagsInfoSave}
-              disabled={isSavingTagsInfo}
-            >
-              {isSavingTagsInfo ? 'Saving...' : 'Save'}
+            <Button type="submit" size="sm" disabled={form.state.isSubmitting}>
+              {form.state.isSubmitting ? 'Saving...' : 'Save'}
             </Button>
           </div>
-        </div>
+        </form>
       ) : (
         <div>
           {recipe.metadata &&

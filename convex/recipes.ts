@@ -202,12 +202,6 @@ export const createRecipeInternal = mutation({
       currentVersionId: versionId,
     });
 
-    // Track recipe creation usage
-    await autumn.track(ctx, {
-      featureId: 'recipe_limit',
-      value: 1,
-    });
-
     return { recipeId, versionId };
   },
 });
@@ -292,6 +286,13 @@ export const createRecipe = action({
     // Call the internal mutation to create the recipe
     const result: { recipeId: Id<'recipes'>; versionId: Id<'recipeVersions'> } =
       await ctx.runMutation(api.recipes.createRecipeInternal, args);
+
+    // Track recipe creation usage (must be in action, not mutation, since it uses fetch)
+    await autumn.track(ctx, {
+      featureId: 'recipe_limit',
+      value: 1,
+    });
+
     return result;
   },
 });

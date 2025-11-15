@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useForm } from '@tanstack/react-form';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/_generated/api';
 import { EditIcon } from 'lucide-react';
@@ -20,48 +21,46 @@ export function DescriptionSection({
   recipeId,
 }: DescriptionSectionProps) {
   const [isEditingDescription, setIsEditingDescription] = useState(false);
-  const [descriptionValue, setDescriptionValue] = useState(
-    recipe.description || '',
-  );
-  const [isSavingDescription, setIsSavingDescription] = useState(false);
   const updateRecipeMetadata = useMutation(
     api.recipes.updateRecipeMetadata,
   ) as any;
 
+  const form = useForm({
+    defaultValues: {
+      description: recipe.description || '',
+    },
+    onSubmit: async ({ value }) => {
+      if (value.description.trim() === recipe.description) {
+        setIsEditingDescription(false);
+        return;
+      }
+
+      try {
+        await updateRecipeMetadata({
+          recipeId,
+          description: value.description.trim() || undefined,
+        });
+        setIsEditingDescription(false);
+      } catch (error) {
+        console.error('Failed to update description:', error);
+        toast.error('Failed to update description', {
+          description: getErrorMessage(
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+        });
+      }
+    },
+  });
+
   // Sync description value when recipe changes
   useEffect(() => {
     if (!isEditingDescription) {
-      setDescriptionValue(recipe.description || '');
+      form.setFieldValue('description', recipe.description || '');
     }
-  }, [recipe.description, isEditingDescription]);
-
-  const handleDescriptionSave = async () => {
-    if (descriptionValue.trim() === recipe.description) {
-      setIsEditingDescription(false);
-      return;
-    }
-
-    setIsSavingDescription(true);
-    try {
-      await updateRecipeMetadata({
-        recipeId,
-        description: descriptionValue.trim() || undefined,
-      });
-      setIsEditingDescription(false);
-    } catch (error) {
-      console.error('Failed to update description:', error);
-      toast.error('Failed to update description', {
-        description: getErrorMessage(
-          error instanceof Error ? error : new Error(String(error)),
-        ),
-      });
-    } finally {
-      setIsSavingDescription(false);
-    }
-  };
+  }, [recipe.description, isEditingDescription, form]);
 
   const handleDescriptionCancel = () => {
-    setDescriptionValue(recipe.description || '');
+    form.setFieldValue('description', recipe.description || '');
     setIsEditingDescription(false);
   };
 
@@ -81,38 +80,47 @@ export function DescriptionSection({
         )}
       </div>
       {isEditingDescription ? (
-        <div className="space-y-2">
-          <Input
-            value={descriptionValue}
-            onChange={(e) => setDescriptionValue(e.target.value)}
-            placeholder="Recipe description"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && e.ctrlKey) {
-                handleDescriptionSave();
-              } else if (e.key === 'Escape') {
-                handleDescriptionCancel();
-              }
-            }}
-            disabled={isSavingDescription}
-          />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            form.handleSubmit();
+          }}
+          className="space-y-2"
+        >
+          <form.Field name="description">
+            {(field) => (
+              <Input
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                placeholder="Recipe description"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.ctrlKey) {
+                    e.preventDefault();
+                    form.handleSubmit();
+                  } else if (e.key === 'Escape') {
+                    handleDescriptionCancel();
+                  }
+                }}
+                disabled={form.state.isSubmitting}
+              />
+            )}
+          </form.Field>
           <div className="flex gap-2">
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={handleDescriptionCancel}
-              disabled={isSavingDescription}
+              disabled={form.state.isSubmitting}
             >
               Cancel
             </Button>
-            <Button
-              size="sm"
-              onClick={handleDescriptionSave}
-              disabled={isSavingDescription}
-            >
-              {isSavingDescription ? 'Saving...' : 'Save'}
+            <Button type="submit" size="sm" disabled={form.state.isSubmitting}>
+              {form.state.isSubmitting ? 'Saving...' : 'Save'}
             </Button>
           </div>
-        </div>
+        </form>
       ) : (
         <p className="text-muted-foreground">
           {recipe.description || 'No description yet. Click Edit to add one.'}

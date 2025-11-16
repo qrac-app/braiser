@@ -166,18 +166,22 @@ export function RecipeHeader({
           </div>
         </div>
         {/* Primary Image - Right side, limited size */}
-        {isLoadingImage ? (
-          <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center rounded-lg bg-muted">
-            <Loader2Icon className="h-5 w-5 animate-spin text-muted-foreground" />
-          </div>
-        ) : (
-          <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 overflow-hidden rounded-lg bg-muted">
-            <Image
-              src={primaryImageUrl}
-              alt={recipe.title}
-              className="h-full w-full object-cover"
-            />
-          </div>
+        {recipe.primaryImageId && (
+          <>
+            {isLoadingImage ? (
+              <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center rounded-lg bg-muted">
+                <Loader2Icon className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 overflow-hidden rounded-lg bg-muted">
+                <Image
+                  src={primaryImageUrl}
+                  alt={recipe.title}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+          </>
         )}
         {/* Recipe Assistant Button - Right side, after image */}
         <div

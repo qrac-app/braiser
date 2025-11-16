@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
-import { action, mutation, query } from './_generated/server';
-import { api, internal } from './_generated/api';
+import { internal } from './_generated/api';
+import { mutation, query } from './_generated/server';
 import { getAuthenticatedUserId } from './authUtils';
+import { getPublicR2Url } from './r2Public';
 import type { Doc, Id } from './_generated/dataModel';
 
 /**
@@ -503,33 +504,112 @@ export const setPrimaryImage = mutation({
 });
 
 /**
- * Generate a presigned URL for viewing an image
- * This is an action because it needs to call the R2 action
+ * Get the public URL for viewing an image
+ * Returns a direct public URL (no presigned URL needed for public buckets)
  */
-export const getImageUrl = action({
+export const getImageUrl = query({
   args: {
     imageId: v.id('recipeImages'),
   },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args): Promise<string | null> => {
-    const getImageQuery: any = api.recipeImages.getImage;
-    const image: Doc<'recipeImages'> | null = await ctx.runQuery(
-      getImageQuery,
-      {
-        imageId: args.imageId,
-      },
-    );
+    const userId = await getAuthenticatedUserId(ctx);
 
+    const image = await ctx.db.get(args.imageId);
     if (!image) {
       return null;
     }
 
-    // Generate presigned URL
-    const generateDownloadUrlAction: any = api.r2.generateDownloadUrl;
-    const url: string = await ctx.runAction(generateDownloadUrlAction, {
-      r2Key: image.r2Key,
-    });
+    // Check view permission
+    await checkViewPermission(ctx, image.recipeId, userId);
 
-    return url;
+    // Construct public URL directly
+    return getPublicR2Url(image.r2Key);
+  },
+});
+
+/**
+ * Get public URLs for all images in a recipe
+ * More efficient than calling getImageUrl for each image individually
+ */
+export const getRecipeImageUrls = query({
+  args: {
+    recipeId: v.id('recipes'),
+  },
+  returns: v.object({
+    imageUrls: v.array(
+      v.object({
+        imageId: v.id('recipeImages'),
+        url: v.string(),
+      }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    await checkViewPermission(ctx, args.recipeId, userId);
+
+    const images = await ctx.db
+      .query('recipeImages')
+      .withIndex('by_recipe', (q: any) => q.eq('recipeId', args.recipeId))
+      .collect();
+
+    const imageUrls = images.map((image) => ({
+      imageId: image._id,
+      url: getPublicR2Url(image.r2Key),
+    }));
+
+    return { imageUrls };
+  },
+});
+
+/**
+ * Get primary image URLs for multiple recipes
+ * Used for dashboard and search results
+ */
+export const getRecipesPrimaryImageUrls = query({
+  args: {
+    recipeIds: v.array(v.id('recipes')),
+  },
+  returns: v.array(
+    v.object({
+      recipeId: v.id('recipes'),
+      url: v.union(v.string(), v.null()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await getAuthenticatedUserId(ctx);
+    const results: Array<{
+      recipeId: Id<'recipes'>;
+      url: string | null;
+    }> = [];
+
+    for (const recipeId of args.recipeIds) {
+      try {
+        // Check view permission
+        await checkViewPermission(ctx, recipeId, userId);
+
+        const recipe = await ctx.db.get(recipeId);
+        if (!recipe || !recipe.primaryImageId) {
+          results.push({ recipeId, url: null });
+          continue;
+        }
+
+        const image = await ctx.db.get(recipe.primaryImageId);
+        if (!image) {
+          results.push({ recipeId, url: null });
+          continue;
+        }
+
+        results.push({
+          recipeId,
+          url: getPublicR2Url(image.r2Key),
+        });
+      } catch (error) {
+        // If permission check fails, return null for this recipe
+        results.push({ recipeId, url: null });
+      }
+    }
+
+    return results;
   },
 });

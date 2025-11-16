@@ -1,13 +1,13 @@
 import { api } from '@convex/_generated/api';
-import { useAction, useMutation } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { ClockIcon, Loader2Icon, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Id } from '@convex/_generated/dataModel';
-import type { useQuery } from 'convex/react';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
+import { Image } from '~/components/ui/image';
 import { Input } from '~/components/ui/input';
 import { getErrorMessage } from '~/lib/error-utils';
 import { cn } from '~/lib/utils';
@@ -33,9 +33,11 @@ export function RecipeHeader({
   const [titleError, setTitleError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const updateRecipeMetadata = useMutation(api.recipes.updateRecipeMetadata);
-  const getImageUrl = useAction(api.recipeImages.getImageUrl);
-  const [primaryImageUrl, setPrimaryImageUrl] = useState<string | null>(null);
-  const [isLoadingImage, setIsLoadingImage] = useState(false);
+  const primaryImageUrl = useQuery(
+    api.recipeImages.getImageUrl,
+    recipe.primaryImageId ? { imageId: recipe.primaryImageId } : 'skip',
+  );
+  const isLoadingImage = recipe.primaryImageId && primaryImageUrl === undefined;
 
   // Sync title value when recipe changes
   useEffect(() => {
@@ -61,37 +63,6 @@ export function RecipeHeader({
       return () => clearTimeout(timer);
     }
   }, [titleError]);
-
-  // Fetch primary image URL
-  useEffect(() => {
-    if (!recipe.primaryImageId) {
-      setPrimaryImageUrl(null);
-      setIsLoadingImage(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    setIsLoadingImage(true);
-    getImageUrl({ imageId: recipe.primaryImageId })
-      .then((url) => {
-        if (!cancelled) {
-          setPrimaryImageUrl(url);
-          setIsLoadingImage(false);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          console.error('Failed to load primary image:', error);
-          setPrimaryImageUrl(null);
-          setIsLoadingImage(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [recipe.primaryImageId, getImageUrl]);
 
   const handleTitleClick = () => {
     setTitleValue(recipe.title);
@@ -195,18 +166,17 @@ export function RecipeHeader({
           </div>
         </div>
         {/* Primary Image - Right side, limited size */}
-        {primaryImageUrl && (
+        {isLoadingImage ? (
+          <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center rounded-lg bg-muted">
+            <Loader2Icon className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
           <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 overflow-hidden rounded-lg bg-muted">
-            <img
+            <Image
               src={primaryImageUrl}
               alt={recipe.title}
               className="h-full w-full object-cover"
             />
-          </div>
-        )}
-        {isLoadingImage && (
-          <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center rounded-lg bg-muted">
-            <Loader2Icon className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         )}
         {/* Recipe Assistant Button - Right side, after image */}

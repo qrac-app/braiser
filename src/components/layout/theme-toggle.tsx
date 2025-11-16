@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
+import { useTheme } from '~/lib/theme-provider';
 import { Button } from '~/components/ui/button';
 import {
   DropdownMenu,

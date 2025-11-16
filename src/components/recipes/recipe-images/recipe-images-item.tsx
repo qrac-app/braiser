@@ -6,6 +6,7 @@ import type { Doc, Id } from '@convex/_generated/dataModel';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card } from '~/components/ui/card';
+import { Image } from '~/components/ui/image';
 import { Input } from '~/components/ui/input';
 
 interface RecipeImagesItemProps {
@@ -94,10 +95,11 @@ export function RecipeImagesItem({
         onClick={onClick}
       >
         {imageUrl ? (
-          <img
+          <Image
             src={imageUrl}
             alt={image.filename}
             className="h-full w-full object-cover transition-transform group-hover:scale-105"
+            showFallbackOnError={false}
           />
         ) : (
           <div className="flex h-full items-center justify-center">

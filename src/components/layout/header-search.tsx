@@ -1,8 +1,8 @@
 import { api } from '@convex/_generated/api';
 import { useNavigate } from '@tanstack/react-router';
-import { useAction, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
 import { SearchIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Id } from '@convex/_generated/dataModel';
 import {
   Command,
@@ -11,6 +11,7 @@ import {
   CommandList,
 } from '~/components/ui/command';
 import { Input } from '~/components/ui/input';
+import { Image } from '~/components/ui/image';
 import { cn } from '~/lib/utils';
 
 export function HeaderSearch() {
@@ -19,7 +20,6 @@ export function HeaderSearch() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const getImageUrl = useAction(api.recipeImages.getImageUrl);
 
   // Debounce search query
   useEffect(() => {
@@ -38,53 +38,24 @@ export function HeaderSearch() {
       : 'skip',
   );
 
-  // Fetch image URLs for search results
-  const [imageUrls, setImageUrls] = useState<Map<Id<'recipes'>, string | null>>(
-    new Map(),
+  // Fetch primary image URLs for search results using batch query
+  const recipeIds = searchResults?.map((r) => r._id) ?? [];
+  const primaryImageUrlsData = useQuery(
+    api.recipeImages.getRecipesPrimaryImageUrls,
+    recipeIds.length > 0 ? { recipeIds } : 'skip',
   );
-  const runIdRef = useRef(0);
 
-  useEffect(() => {
-    if (!searchResults) return;
-
-    const currentRunId = ++runIdRef.current;
-
-    const fetchImageUrls = async () => {
-      const urlMap = new Map<Id<'recipes'>, string | null>();
-      const promises = searchResults
-        .filter((recipe) => recipe.primaryImageId)
-        .map(async (recipe) => {
-          try {
-            const url = await getImageUrl({
-              imageId: recipe.primaryImageId!,
-            });
-            // Only update if this run is still current
-            if (currentRunId === runIdRef.current) {
-              urlMap.set(recipe._id, url);
-            }
-          } catch (error) {
-            // Only update if this run is still current
-            if (currentRunId === runIdRef.current) {
-              console.error('Failed to load image URL:', error);
-              urlMap.set(recipe._id, null);
-            }
-          }
-        });
-
-      await Promise.all(promises);
-      // Only update state if this run is still current
-      if (currentRunId === runIdRef.current) {
-        setImageUrls(urlMap);
-      }
-    };
-
-    fetchImageUrls();
-
-    // Cleanup: invalidate the token so only the latest invocation updates state
-    return () => {
-      runIdRef.current++;
-    };
-  }, [searchResults, getImageUrl]);
+  // Convert query result to Map for easy lookup
+  const imageUrls = useMemo(() => {
+    if (!primaryImageUrlsData) {
+      return new Map<Id<'recipes'>, string | null>();
+    }
+    const urlMap = new Map<Id<'recipes'>, string | null>();
+    for (const { recipeId, url } of primaryImageUrlsData) {
+      urlMap.set(recipeId, url);
+    }
+    return urlMap;
+  }, [primaryImageUrlsData]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -179,22 +150,13 @@ export function HeaderSearch() {
                     >
                       <div className="flex items-center gap-3 w-full">
                         {/* Image on the left */}
-                        <div className="flex-shrink-0 w-12 h-12 rounded overflow-hidden bg-muted">
-                          {imageUrl ? (
-                            <img
-                              src={imageUrl}
-                              alt={recipe.title}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="h-full w-full flex items-center justify-center">
-                              <img
-                                src="/soup.svg"
-                                alt="Default recipe image"
-                                className="h-6 w-6"
-                              />
-                            </div>
-                          )}
+                        <div className="shrink-0 w-12 h-12 rounded overflow-hidden bg-muted">
+                          <Image
+                            src={imageUrl}
+                            alt={recipe.title}
+                            className="h-full w-full object-cover"
+                            fallback="/soup.svg"
+                          />
                         </div>
                         {/* Title and description on the right */}
                         <div className="flex flex-col gap-1 flex-1 min-w-0">

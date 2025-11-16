@@ -1,17 +1,17 @@
 'use client';
 
 import { api } from '@convex/_generated/api';
-import { useAction, useMutation, useQuery } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { Loader2Icon } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
+import { RecipeImagesEmpty } from './recipe-images-empty';
+import { RecipeImagesGrid } from './recipe-images-grid';
 import {
   useImageDelete,
   useImageRename,
   useImageUpload,
   useImageUrls,
 } from './recipe-images-hooks';
-import { RecipeImagesEmpty } from './recipe-images-empty';
-import { RecipeImagesGrid } from './recipe-images-grid';
 import { RecipeImagesProgress } from './recipe-images-progress';
 import { RecipeImagesUploadArea } from './recipe-images-upload-area';
 import type { Id } from '@convex/_generated/dataModel';
@@ -28,13 +28,12 @@ export function RecipeImages({ recipeId }: RecipeImagesProps) {
   const deleteImage = useMutation(api.recipeImages.deleteRecipeImage);
   const updateImageFilename = useMutation(api.recipeImages.updateImageFilename);
   const setPrimaryImage = useMutation(api.recipeImages.setPrimaryImage);
-  const getImageUrl = useAction(api.recipeImages.getImageUrl);
 
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Use custom hooks for business logic
-  const { imageUrls, removeImageUrl } = useImageUrls(images, getImageUrl);
+  const { imageUrls, removeImageUrl } = useImageUrls(images, recipeId);
   const { uploadProgresses, handleFileSelect } = useImageUpload(
     recipeId,
     addImage,

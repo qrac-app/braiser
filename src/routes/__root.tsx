@@ -10,10 +10,10 @@ import {
 import * as React from 'react';
 import { ConvexBetterAuthProvider } from '@convex-dev/better-auth/react';
 import * as Sentry from '@sentry/tanstackstart-react';
-import { ThemeProvider } from 'next-themes';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ConvexReactClient } from 'convex/react';
 import type { ConvexQueryClient } from '@convex-dev/react-query';
+import { ThemeProvider } from '~/lib/theme-provider';
 import appCss from '~/styles/app.css?url';
 import { authClient } from '~/lib/auth-client';
 import { fetchAuth } from '~/lib/auth-utils';
@@ -104,19 +104,44 @@ function RootComponent() {
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-      <html>
-        <head>
-          <HeadContent />
-        </head>
-        <body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var theme = localStorage.getItem('theme') || 'system';
+                  var systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                  var resolvedTheme = theme === 'system' ? systemTheme : theme;
+                  if (resolvedTheme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                  } else {
+                    document.documentElement.classList.remove('dark');
+                  }
+                } catch (e) {}
+              })();
+            `,
+          }}
+          suppressHydrationWarning
+        />
+      </head>
+      <body>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+          storageKey="theme"
+        >
           {children}
           {/* <ReactQueryDevtools buttonPosition="top-left" /> */}
           {/* <TanStackRouterDevtools position="bottom-left" /> */}
           <Toaster />
           <Scripts />
-        </body>
-      </html>
-    </ThemeProvider>
+        </ThemeProvider>
+      </body>
+    </html>
   );
 }

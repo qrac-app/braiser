@@ -21,6 +21,7 @@ import type * as collaboration from "../collaboration.js";
 import type * as http from "../http.js";
 import type * as proposals from "../proposals.js";
 import type * as r2 from "../r2.js";
+import type * as r2Public from "../r2Public.js";
 import type * as recipeAgent_actions from "../recipeAgent/actions.js";
 import type * as recipeAgent_agent from "../recipeAgent/agent.js";
 import type * as recipeAgent_schemas from "../recipeAgent/schemas.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   proposals: typeof proposals;
   r2: typeof r2;
+  r2Public: typeof r2Public;
   "recipeAgent/actions": typeof recipeAgent_actions;
   "recipeAgent/agent": typeof recipeAgent_agent;
   "recipeAgent/schemas": typeof recipeAgent_schemas;

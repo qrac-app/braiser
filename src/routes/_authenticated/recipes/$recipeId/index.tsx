@@ -305,7 +305,9 @@ function RecipeDetail() {
         <PanelGroup direction="horizontal" className="flex-1 min-h-0">
           {/* Left Column: Recipe Header + Tabs + Content */}
           <Panel
-            defaultSize={65}
+            id="recipe-content"
+            order={1}
+            defaultSize={aiChatAllowed === true && isChatVisible ? 65 : 100}
             minSize={30}
             className="flex flex-col min-h-0"
           >
@@ -460,6 +462,8 @@ function RecipeDetail() {
           {/* Right Column: Chat Interface */}
           {aiChatAllowed === true && (
             <Panel
+              id="recipe-chat"
+              order={2}
               ref={chatPanelRef}
               defaultSize={35}
               minSize={20}

@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Authenticated, useAction, useQuery } from 'convex/react';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
 import { api } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
@@ -22,6 +22,8 @@ import {
 import { CreateRecipeDialog } from '~/components/recipes/create-recipe-dialog';
 import { useAutumnFeatures } from '~/components/settings/settings-hooks';
 import { DashboardSkeleton } from '~/components/ui/dashboard-skeleton';
+import { Image } from '~/components/ui/image';
+import { useImagePrefetch } from '~/components/recipes/recipe-images/use-image-prefetch';
 
 export const Route = createFileRoute('/_authenticated/dashboard')({
   loader: async ({ context }) => {
@@ -56,58 +58,32 @@ function Dashboard() {
 
   const recipes = useQuery(api.recipes.listRecipes, {}) ?? [];
   const createRecipe = useAction(api.recipes.createRecipe);
-  const getImageUrl = useAction(api.recipeImages.getImageUrl);
 
   // Check recipe limit
   const { recipeAccess, recipeUsage, refetch } = useAutumnFeatures();
 
-  const [imageUrls, setImageUrls] = useState<Map<Id<'recipes'>, string | null>>(
-    new Map(),
+  // Fetch primary image URLs for recipes using batch query
+  const recipeIds = recipes.map((r) => r._id);
+  const primaryImageUrlsData = useQuery(
+    api.recipeImages.getRecipesPrimaryImageUrls,
+    recipeIds.length > 0 ? { recipeIds } : 'skip',
   );
-  const runIdRef = useRef(0);
 
-  // Fetch primary image URLs for recipes
-  useEffect(() => {
-    if (recipes.length === 0) return;
+  // Convert query result to Map for easy lookup
+  const imageUrls = useMemo(() => {
+    if (!primaryImageUrlsData) {
+      return new Map<Id<'recipes'>, string | null>();
+    }
+    const urlMap = new Map<Id<'recipes'>, string | null>();
+    for (const { recipeId, url } of primaryImageUrlsData) {
+      urlMap.set(recipeId, url);
+    }
+    return urlMap;
+  }, [primaryImageUrlsData]);
 
-    const currentRunId = ++runIdRef.current;
-
-    const fetchImageUrls = async () => {
-      const urlMap = new Map<Id<'recipes'>, string | null>();
-      const promises = recipes
-        .filter((recipe) => recipe.primaryImageId)
-        .map(async (recipe) => {
-          try {
-            const url = await getImageUrl({
-              imageId: recipe.primaryImageId!,
-            });
-            // Only update if this run is still current
-            if (currentRunId === runIdRef.current) {
-              urlMap.set(recipe._id, url);
-            }
-          } catch (error) {
-            // Only update if this run is still current (don't set null for cancelled runs)
-            if (currentRunId === runIdRef.current) {
-              console.error('Failed to load image URL:', error);
-              urlMap.set(recipe._id, null);
-            }
-          }
-        });
-
-      await Promise.all(promises);
-      // Only update state if this run is still current
-      if (currentRunId === runIdRef.current) {
-        setImageUrls(urlMap);
-      }
-    };
-
-    fetchImageUrls();
-
-    // Cleanup: invalidate the token so only the latest invocation updates state
-    return () => {
-      runIdRef.current++;
-    };
-  }, [recipes, getImageUrl]);
+  // Prefetch all images so they're in browser cache for search results
+  const imageUrlArray = Array.from(imageUrls.values());
+  useImagePrefetch(imageUrlArray);
 
   const handleCreateRecipe = async () => {
     if (isCreating) return;
@@ -227,21 +203,11 @@ function Dashboard() {
                 >
                   <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer overflow-hidden">
                     <div className="aspect-video w-full overflow-hidden bg-muted">
-                      {imageUrls.get(recipe._id) ? (
-                        <img
-                          src={imageUrls.get(recipe._id)!}
-                          alt={recipe.title}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="h-full w-full flex items-center justify-center text-muted-foreground">
-                          <img
-                            src="/soup.svg"
-                            alt="Default recipe image"
-                            className="h-16 w-16"
-                          />
-                        </div>
-                      )}
+                      <Image
+                        src={imageUrls.get(recipe._id)}
+                        alt={recipe.title}
+                        className="h-full w-full object-cover"
+                      />
                     </div>
                     <CardHeader>
                       <div className="flex justify-between items-start">

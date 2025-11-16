@@ -1,7 +1,8 @@
 'use client';
 
-import { useConvex } from 'convex/react';
-import { useCallback, useEffect, useState } from 'react';
+import { api } from '@convex/_generated/api';
+import { useConvex, useQuery } from 'convex/react';
+import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useConfirmation } from './use-confirmation';
 import type { Doc, Id } from '@convex/_generated/dataModel';
@@ -9,64 +10,35 @@ import type { UploadProgress } from '~/lib/r2-upload';
 import { uploadFilesToR2 } from '~/lib/r2-upload';
 
 /**
- * Hook to manage image URL loading and caching
+ * Hook to manage image URL loading
+ * Now uses batch query for efficient URL retrieval
  */
 export function useImageUrls(
   images: Array<Doc<'recipeImages'>> | undefined,
-  getImageUrl: (args: {
-    imageId: Id<'recipeImages'>;
-  }) => Promise<string | null>,
+  recipeId: Id<'recipes'>,
 ) {
-  const [imageUrls, setImageUrls] = useState<Map<Id<'recipeImages'>, string>>(
-    new Map(),
+  // Use batch query to get all image URLs at once
+  const imageUrlsData = useQuery(
+    api.recipeImages.getRecipeImageUrls,
+    images && images.length > 0 ? { recipeId } : 'skip',
   );
 
-  useEffect(() => {
-    if (!images) {
-      setImageUrls(new Map());
-      return;
+  // Convert query result to Map for easy lookup
+  const imageUrls = useMemo(() => {
+    if (!imageUrlsData) {
+      return new Map<Id<'recipeImages'>, string>();
     }
+    const urlMap = new Map<Id<'recipeImages'>, string>();
+    for (const { imageId, url } of imageUrlsData.imageUrls) {
+      urlMap.set(imageId, url);
+    }
+    return urlMap;
+  }, [imageUrlsData]);
 
-    let cancelled = false;
-
-    const loadUrls = async () => {
-      const urlMap = new Map<Id<'recipeImages'>, string>();
-      for (const image of images) {
-        if (cancelled) {
-          return;
-        }
-        try {
-          const url = await getImageUrl({ imageId: image._id });
-          // The lint error is a false positive because it doesn't account for cancelled being set in the cleanup function
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-          if (cancelled) {
-            return;
-          }
-          if (url) {
-            urlMap.set(image._id, url);
-          }
-        } catch (error) {
-          console.error('Failed to load image URL:', error);
-        }
-      }
-      if (!cancelled) {
-        setImageUrls(urlMap);
-      }
-    };
-
-    loadUrls();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [images, getImageUrl]);
-
-  const removeImageUrl = useCallback((imageId: Id<'recipeImages'>) => {
-    setImageUrls((prev) => {
-      const next = new Map(prev);
-      next.delete(imageId);
-      return next;
-    });
+  // removeImageUrl is now a no-op since URLs come from query
+  // Images will automatically update when the query refetches
+  const removeImageUrl = useCallback((_imageId: Id<'recipeImages'>) => {
+    // No-op: URLs are managed by the query
   }, []);
 
   return { imageUrls, removeImageUrl };

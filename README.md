@@ -79,6 +79,7 @@ pnpm#### BetterAuth
 
 - Email/password authentication (email verification disabled for simplicity)
 - Email whitelist validation (configured via `ALLOWED_EMAILS` environment variable)
+  - Set `DISABLE_EMAIL_RESTRICTION=true` to allow all email addresses (makes `ALLOWED_EMAILS` optional)
 - Admin plugin for user management
 - Convex integration for storing auth data in Convex database
 - First user automatically assigned admin role

@@ -21,7 +21,13 @@ class EmailNotAuthorizedError extends Error {
 
 // Parse allowed emails from environment variable (comma-separated)
 // ALLOWED_EMAILS is required - authentication is restricted to whitelisted emails
-const getAllowedEmails = (): Array<string> => {
+// Unless DISABLE_EMAIL_RESTRICTION is set to 'true', in which case all emails are allowed
+const getAllowedEmails = (): Array<string> | null => {
+  // Check if email restriction is disabled
+  if (process.env.DISABLE_EMAIL_RESTRICTION === 'true') {
+    return null;
+  }
+
   const allowedEmailsEnv = process.env.ALLOWED_EMAILS;
   if (!allowedEmailsEnv || allowedEmailsEnv.trim() === '') {
     throw new Error(
@@ -56,27 +62,29 @@ export const authComponent = createClient<DataModel, typeof authSchema>(
     triggers: {
       user: {
         onCreate: async (ctx, user) => {
-          // Validate email against whitelist (required)
+          // Validate email against whitelist (if restriction is enabled)
           const allowedEmails = getAllowedEmails();
-          const normalizedEmail = user.email.toLowerCase().trim();
+          if (allowedEmails !== null) {
+            const normalizedEmail = user.email.toLowerCase().trim();
 
-          if (!allowedEmails.includes(normalizedEmail)) {
-            // Delete the user from BetterAuth since they're not authorized
-            await ctx.runMutation(components.betterAuth.adapter.deleteOne, {
-              input: {
-                model: 'user',
-                where: [
-                  {
-                    field: '_id',
-                    operator: 'eq',
-                    value: user._id,
-                  },
-                ],
-              },
-            });
-            throw new EmailNotAuthorizedError(
-              'This email address is not authorized to sign up. Please contact an administrator.',
-            );
+            if (!allowedEmails.includes(normalizedEmail)) {
+              // Delete the user from BetterAuth since they're not authorized
+              await ctx.runMutation(components.betterAuth.adapter.deleteOne, {
+                input: {
+                  model: 'user',
+                  where: [
+                    {
+                      field: '_id',
+                      operator: 'eq',
+                      value: user._id,
+                    },
+                  ],
+                },
+              });
+              throw new EmailNotAuthorizedError(
+                'This email address is not authorized to sign up. Please contact an administrator.',
+              );
+            }
           }
 
           const existingUsers = await ctx.db.query('users').collect();
